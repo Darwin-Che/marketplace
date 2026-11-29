@@ -60,13 +60,14 @@ if [[ -r "${DEPLOYED_ENV_SHA_FILE}" ]]; then
   CURRENT_ENV_SHA="$(<"${DEPLOYED_ENV_SHA_FILE}")"
 fi
 
+PULL_ARGS=()
 if [[ "${DESIRED_SHA}" == "${CURRENT_SHA}" && "${DESIRED_ENV_SHA}" == "${CURRENT_ENV_SHA}" ]]; then
-  log "Already running ${DESIRED_SHA} with the current environment"
-  exit 0
+  log "Checking runtime state for ${DESIRED_SHA}"
+else
+  log "Reconciling ${CURRENT_SHA:-none} -> ${DESIRED_SHA}"
+  git -C "${REPO_DIR}" reset --hard "${DESIRED_SHA}"
+  PULL_ARGS=(--pull always)
 fi
-
-log "Reconciling ${CURRENT_SHA:-none} -> ${DESIRED_SHA}"
-git -C "${REPO_DIR}" reset --hard "${DESIRED_SHA}"
 
 compose=(
   docker compose
@@ -79,10 +80,12 @@ compose=(
 "${compose[@]}" config --quiet
 "${compose[@]}" up \
   --detach \
-  --pull always \
+  "${PULL_ARGS[@]}" \
   --remove-orphans \
   --wait \
   --wait-timeout 120
+"${compose[@]}" exec --no-TTY caddy \
+  caddy reload --config /etc/caddy/Caddyfile
 
 printf '%s\n' "${DESIRED_SHA}" >"${DEPLOYED_SHA_FILE}"
 printf '%s\n' "${DESIRED_ENV_SHA}" >"${DEPLOYED_ENV_SHA_FILE}"

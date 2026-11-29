@@ -57,6 +57,23 @@ sudo install \
 sudo vim /etc/marketplace/remote.env
 ```
 
+Create dozzle admin user
+```
+read -r -s -p "Dozzle admin password: " DOZZLE_ADMIN_PASSWORD
+echo
+
+sudo docker run --rm amir20/dozzle:v11.4.3 \
+  generate admin \
+  --password "${DOZZLE_ADMIN_PASSWORD}" \
+  --name "Marketplace Admin" \
+  | sudo tee /etc/marketplace/dozzle-users.yml >/dev/null
+
+unset DOZZLE_ADMIN_PASSWORD
+sudo chown marketplace:marketplace /etc/marketplace/dozzle-users.yml
+sudo chmod 0600 /etc/marketplace/dozzle-users.yml
+```
+
+Install systemd service and timer
 ```
 cd /opt/marketplace/repository
 

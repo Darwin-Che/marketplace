@@ -11,6 +11,23 @@ services:
         max-size: 10m
         max-file: "3"
 
+  dozzle:
+    restart: unless-stopped
+    environment:
+      DOZZLE_AUTH_PROVIDER: simple
+    volumes:
+      - type: bind
+        source: /etc/marketplace/dozzle-users.yml
+        target: /data/users.yml
+        read_only: true
+        bind:
+          create_host_path: false
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
   postgres:
     restart: unless-stopped
     logging:

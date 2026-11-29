@@ -5,10 +5,37 @@ services:
     image: ${CADDY_IMAGE:-caddy:2-alpine}
     environment:
       CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-:80}
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
     volumes:
-      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      - edge
+
+  dozzle:
+    image: ${DOZZLE_IMAGE:-amir20/dozzle:v11.4.3}
+    environment:
+      DOZZLE_BASE: /ops
+      DOZZLE_DISABLE_SETUP_WIZARD: "true"
+      DOZZLE_ENABLE_ACTIONS: "true"
+      DOZZLE_ENABLE_SHELL: "false"
+      DOZZLE_FILTER: label=com.docker.compose.project=marketplace
+      DOZZLE_HOSTNAME: ${DOZZLE_HOSTNAME:-marketplace}
+      DOZZLE_UPDATE_CONTAINERS: "off"
+    healthcheck:
+      test:
+        - CMD
+        - /dozzle
+        - healthcheck
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - dozzle_data:/data
     networks:
       - edge
 
@@ -35,6 +62,7 @@ services:
 volumes:
   caddy_config:
   caddy_data:
+  dozzle_data:
   postgres_data:
 
 networks:
@@ -42,4 +70,8 @@ networks:
     name: marketplace_edge
   backend:
     name: marketplace_backend
+
+configs:
+  caddyfile:
+    file: ./deploy/caddy/Caddyfile
 

@@ -4,10 +4,16 @@
 		format console
 	}
 
-	encode zstd gzip
-
 	handle /healthz {
 		respond "ok" 200
+	}
+
+	# Keep the /ops prefix because Dozzle uses it when generating asset URLs.
+	@dozzle path /ops /ops/*
+	handle @dozzle {
+		reverse_proxy dozzle:8080 {
+			flush_interval -1
+		}
 	}
 
 	# Future application routes belong above this fallback. For example:
@@ -16,6 +22,7 @@
 	# }
 
 	handle {
+		encode zstd gzip
 		respond "No application service is configured yet." 404
 	}
 }
