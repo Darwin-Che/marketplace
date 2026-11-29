@@ -149,7 +149,7 @@ The remote configuration pins Caddy 2.11.9 and selects Let's Encrypt's
 Caddy renews them automatically and stores their state in the persistent
 `caddy_data` volume. It also configures the public IP as Caddy's default SNI
 because browsers commonly omit SNI when connecting to an IP literal through
-Docker/NAT. Certificate validation uses the HTTP-01 challenge on port 80.
+Docker/NAT.
 
 Allow inbound TCP ports 80 and 443 from the internet so Let's Encrypt can
 validate the IP. UDP port 443 is optional and enables HTTP/3. Do not create a
