@@ -1,0 +1,24 @@
+[Unit]
+Description=Reconcile the marketplace deployment with the deploy branch
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+ConditionPathExists=/etc/marketplace/remote.env
+
+[Service]
+Type=oneshot
+User=marketplace
+Group=marketplace
+Environment=MARKETPLACE_REPO_DIR=/opt/marketplace/repository
+Environment=MARKETPLACE_ENV_FILE=/etc/marketplace/remote.env
+Environment=MARKETPLACE_STATE_DIR=/var/lib/marketplace
+Environment=MARKETPLACE_RUNTIME_DIR=/run/marketplace
+Environment=MARKETPLACE_DEPLOY_BRANCH=deploy
+ExecStart=/opt/marketplace/repository/scripts/reconcile-remote.sh
+StateDirectory=marketplace
+StateDirectoryMode=0750
+RuntimeDirectory=marketplace
+RuntimeDirectoryMode=0750
+UMask=0077
+TimeoutStartSec=10min
+

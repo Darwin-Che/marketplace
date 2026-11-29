@@ -1,0 +1,13 @@
+.DS_Store
+
+# Local configuration. Commit only the matching *.example files.
+.env
+.env.local
+.env.remote
+local.env
+remote.env
+
+# Local tooling and editor state.
+.idea/
+.vscode/
+

@@ -1,0 +1,21 @@
+{$CADDY_SITE_ADDRESS} {
+	log {
+		output stdout
+		format console
+	}
+
+	encode zstd gzip
+
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	# Future application routes belong above this fallback. For example:
+	# handle_path /api/* {
+	# 	reverse_proxy api:8080
+	# }
+
+	handle {
+		respond "No application service is configured yet." 404
+	}
+}

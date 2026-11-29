@@ -1,0 +1,13 @@
+[Unit]
+Description=Poll the marketplace deploy branch
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=2min
+RandomizedDelaySec=15s
+Persistent=true
+Unit=marketplace-reconcile.service
+
+[Install]
+WantedBy=timers.target
+
