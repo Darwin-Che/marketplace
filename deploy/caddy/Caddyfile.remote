@@ -1,0 +1,17 @@
+{
+	# Browsers commonly omit SNI for IP literals. Inside Docker, Caddy sees the
+	# container address rather than the VM's public address, so select the public
+	# IP certificate when the ClientHello has no server name.
+	default_sni {$CADDY_SITE_ADDRESS}
+}
+
+{$CADDY_SITE_ADDRESS} {
+	tls {
+		issuer acme https://acme-v02.api.letsencrypt.org/directory {
+			profile shortlived
+			disable_tlsalpn_challenge
+		}
+	}
+
+	import /etc/caddy/routes.Caddyfile
+}

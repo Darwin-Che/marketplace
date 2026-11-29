@@ -2,12 +2,14 @@ name: marketplace
 
 services:
   caddy:
-    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    image: ${CADDY_IMAGE:-caddy:2.11.9-alpine}
     environment:
       CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-:80}
     configs:
       - source: caddyfile
         target: /etc/caddy/Caddyfile
+      - source: caddy_routes
+        target: /etc/caddy/routes.Caddyfile
     volumes:
       - caddy_data:/data
       - caddy_config:/config
@@ -74,4 +76,6 @@ networks:
 configs:
   caddyfile:
     file: ./deploy/caddy/Caddyfile
+  caddy_routes:
+    file: ./deploy/caddy/routes.Caddyfile
 

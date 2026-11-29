@@ -38,13 +38,13 @@ curl http://127.0.0.1:8080/healthz
 ```
 
 It returns `ok`. All other paths return `404` until an application route is
-added to `deploy/caddy/Caddyfile`.
+added to `deploy/caddy/routes.Caddyfile`.
 
 Open `http://127.0.0.1:8080/ops/` to view local container status and logs.
 Local access is unauthenticated because Caddy binds only to the loopback
 interface.
 
-After editing `deploy/caddy/Caddyfile` locally, reload Caddy with:
+After editing a file in `deploy/caddy/` locally, reload Caddy with:
 
 ```sh
 docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml \
@@ -136,34 +136,47 @@ container must remain stopped for maintenance.
 
 ## Remote gateway and TLS
 
-The initial remote environment uses `CADDY_SITE_ADDRESS=:80`, allowing a smoke
-test through the VM's external IP:
-
-```sh
-curl http://VM_EXTERNAL_IP/healthz
-```
-
-Allow inbound TCP port 80 on the VM before running this test. Do not create a
-rule for PostgreSQL port 5432.
-
-For HTTPS, reserve a static external IP, point a DNS A record at it, and change
-the remote environment to:
+The remote gateway uses a publicly trusted, short-lived Let's Encrypt
+certificate for the VM's static external IP. Put the actual address in
+`/etc/marketplace/remote.env`:
 
 ```dotenv
-CADDY_SITE_ADDRESS=verify.example.com
+CADDY_PUBLIC_ADDRESS=VM_STATIC_EXTERNAL_IP
 ```
 
-Then allow inbound TCP ports 80 and 443 and UDP port 443. Caddy obtains and
-renews the site's TLS certificate automatically. Its certificate state is
-stored in the `caddy_data` volume.
+The remote configuration pins Caddy 2.11.9 and selects Let's Encrypt's
+`shortlived` ACME profile. IP certificates are valid for about 160 hours;
+Caddy renews them automatically and stores their state in the persistent
+`caddy_data` volume. It also configures the public IP as Caddy's default SNI
+because browsers commonly omit SNI when connecting to an IP literal through
+Docker/NAT. Certificate validation uses the HTTP-01 challenge on port 80.
+
+Allow inbound TCP ports 80 and 443 from the internet so Let's Encrypt can
+validate the IP. UDP port 443 is optional and enables HTTP/3. Do not create a
+rule for PostgreSQL port 5432.
+
+Trigger deployment and follow Caddy's certificate logs:
+
+```sh
+sudo systemctl start marketplace-reconcile.service
+docker logs marketplace-caddy-1 --tail 100 --follow
+```
+
+Verify HTTPS after issuance:
+
+```sh
+curl --fail https://VM_STATIC_EXTERNAL_IP/healthz
+```
+
+If a DNS name is added later, replace `CADDY_PUBLIC_ADDRESS` with that name. The
+same remote configuration will obtain a certificate for it.
 
 ## Operations dashboard
 
 Dozzle is available at `/ops/` on the same address as the application:
 
 ```text
-http://VM_EXTERNAL_IP/ops/
-https://verify.example.com/ops/
+https://VM_STATIC_EXTERNAL_IP/ops/
 ```
 
 It provides container status, resource metrics, and streaming logs. Container

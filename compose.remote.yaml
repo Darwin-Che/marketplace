@@ -1,6 +1,11 @@
 services:
   caddy:
     restart: unless-stopped
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_PUBLIC_ADDRESS:?CADDY_PUBLIC_ADDRESS must be set to the VM static external IP}
+    configs:
+      - source: caddyfile_remote
+        target: /etc/caddy/Caddyfile
     ports:
       - "80:80"
       - "443:443"
@@ -35,4 +40,8 @@ services:
       options:
         max-size: 10m
         max-file: "3"
+
+configs:
+  caddyfile_remote:
+    file: ./deploy/caddy/Caddyfile.remote
 
