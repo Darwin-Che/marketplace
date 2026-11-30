@@ -1,9 +1,210 @@
-# Setting up a GCE instance for the Marketplace project
+# Deploy Marketplace to a single GCE VM
 
-Install docker
+This runbook provisions the Marketplace verification environment on one Google
+Compute Engine VM. It assumes an Ubuntu 24.04 LTS VM and the repository
+`Darwin-Che/marketplace`.
 
-Add deployment user
+The remote stack currently contains:
+
+- a FastAPI hello-world backend at `/api/hello`, with docs at `/api/docs`
+- Caddy on public ports 80 and 443
+- Dozzle at `/ops/`, behind Caddy and password authentication
+- PostgreSQL on a private Docker network with a persistent local volume
+
+PostgreSQL is deliberately not published to the internet.
+
+## How the deployment pipeline works
+
+```text
+developer branch
+      |
+      | git push origin HEAD:deploy
+      v
+GitHub deploy branch
+      |
+      | systemd timer polls about every two minutes
+      v
+/opt/marketplace/repository on the VM
+      |
+      | scripts/reconcile-remote.sh
+      v
+Docker Compose: FastAPI backend + Caddy + Dozzle + PostgreSQL
+
+04:17 America/New_York every day:
+GitHub Actions force-resets deploy to main
 ```
+
+The timer runs `scripts/reconcile-remote.sh` as the dedicated `marketplace`
+Linux user. The script:
+
+1. takes a lock so two deployments cannot overlap;
+2. fetches `origin/deploy`;
+3. hard-resets the dedicated VM checkout to that commit when it changed;
+4. detects changes to `/etc/marketplace/remote.env`;
+5. validates the merged Compose configuration;
+6. pulls images when the commit or environment changed;
+7. reconciles the containers and waits for their health checks; and
+8. records the successfully deployed Git and environment hashes.
+
+It also runs Compose against unchanged revisions. This repairs a container that
+was stopped or removed manually.
+
+## 1. Prepare GitHub
+
+The repository needs both `main` and `deploy` branches. Create `deploy` once if
+it does not exist:
+
+```sh
+git fetch origin
+git push origin origin/main:refs/heads/deploy
+```
+
+The workflow in `.github/workflows/reset-deploy.yaml` force-resets `deploy` to
+`main` every day at 04:17 in `America/New_York`. It can also be run manually
+from **GitHub > Actions > Reset deploy to main > Run workflow**.
+
+Check these repository settings:
+
+1. Under **Settings > Actions > General > Workflow permissions**, allow the
+   workflow to write repository contents.
+2. If `deploy` has a ruleset or branch protection rule, allow force pushes by
+   this workflow. Keep `main` protected.
+3. Keep `.github/workflows/reset-deploy.yaml` on `main`; scheduled workflows run
+   from the default branch.
+
+Do not store VM secrets in GitHub or in this repository. This deployment reads
+them only from `/etc/marketplace/remote.env` on the VM.
+
+## 2. Create or configure the GCE VM
+
+Recommended starting configuration:
+
+| Setting | Value |
+| --- | --- |
+| Name | `marketplace-staging` |
+| OS | Ubuntu 24.04 LTS, x86-64 |
+| Machine | `e2-medium` |
+| Boot disk | At least 30 GB balanced persistent disk |
+| Network tag | `marketplace-web` |
+| External IPv4 | Static |
+
+`e2-small` can work for a very light stack, but PostgreSQL, Docker image pulls,
+and builds leave little memory headroom. Resize the VM if it begins swapping or
+containers are killed for lack of memory.
+
+### Reserve a static external IPv4 address
+
+The address must remain stable because it is both the public endpoint and the
+identity in the TLS certificate.
+
+For an existing VM, open **VPC network > IP addresses > External IP addresses**
+in Google Cloud Console and promote its ephemeral address to **Static**. Keep
+the address in the same region as the VM.
+
+For a new VM, reserve a regional address first and select it under the VM's
+network interface when creating the VM. The equivalent `gcloud` commands are:
+
+```sh
+gcloud compute addresses create marketplace-staging-ip \
+  --region=us-central1
+
+gcloud compute addresses describe marketplace-staging-ip \
+  --region=us-central1 \
+  --format='value(address)'
+```
+
+Replace the example region with the VM's region. Record the resulting address
+as `VM_PUBLIC_IP`; it is used in later steps.
+
+### Configure the firewall
+
+Allow these inbound ports to VMs with the `marketplace-web` network tag:
+
+| Protocol | Port | Purpose |
+| --- | --- | --- |
+| TCP | 80 | HTTP redirect and ACME validation |
+| TCP | 443 | HTTPS and ACME validation |
+| UDP | 443 | HTTP/3; optional |
+
+For the default VPC, this command creates the rule:
+
+```sh
+gcloud compute firewall-rules create marketplace-web-ingress \
+  --network=default \
+  --direction=INGRESS \
+  --action=ALLOW \
+  --rules=tcp:80,tcp:443,udp:443 \
+  --source-ranges=0.0.0.0/0 \
+  --target-tags=marketplace-web
+```
+
+If the VM already exists, attach the target tag to it:
+
+```sh
+gcloud compute instances add-tags marketplace-staging \
+  --zone=us-central1-a \
+  --tags=marketplace-web
+```
+
+Replace the example zone with the VM's zone.
+
+Do not open PostgreSQL port 5432, Dozzle port 8080, or Caddy's admin port 2019.
+Restrict SSH to trusted source addresses or use Google Cloud IAP instead of
+opening port 22 to the whole internet.
+
+## 3. Install host dependencies
+
+SSH into the VM. The following installation uses Docker's official Ubuntu APT
+repository rather than Ubuntu's older `docker.io` package:
+
+```sh
+sudo apt-get update
+sudo apt-get install -y \
+  ca-certificates \
+  curl \
+  git \
+  openssh-client \
+  openssl \
+  util-linux
+
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+  -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+
+sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+
+sudo apt-get update
+sudo apt-get install -y \
+  docker-ce \
+  docker-ce-cli \
+  containerd.io \
+  docker-buildx-plugin \
+  docker-compose-plugin
+
+sudo systemctl enable --now docker
+sudo docker run --rm hello-world
+docker compose version
+```
+
+If the VM already has conflicting Docker packages, follow Docker's official
+uninstallation instructions before installing the packages above. Do not
+delete `/var/lib/docker` on an existing deployment; it contains the named
+volumes, including the PostgreSQL data.
+
+## 4. Create the deployment user
+
+Create a non-login-purpose account for reconciliation and give it access to
+Docker:
+
+```sh
 sudo useradd \
   --system \
   --create-home \
@@ -14,33 +215,73 @@ sudo useradd \
 sudo usermod -aG docker marketplace
 
 sudo install -d \
+  -m 0755 \
   -o marketplace \
   -g marketplace \
   /opt/marketplace
+
+sudo install -d \
+  -m 0700 \
+  -o marketplace \
+  -g marketplace \
+  /home/marketplace/.ssh
 ```
 
-Add SSH key for pulling from github
-```
+Membership in the `docker` group is effectively root access. Do not add normal
+application users to it.
+
+## 5. Add a read-only GitHub deploy key
+
+Generate a key owned by the deployment user:
+
+```sh
 sudo -u marketplace ssh-keygen \
   -t ed25519 \
+  -C marketplace-staging \
   -N "" \
   -f /home/marketplace/.ssh/id_ed25519
 
 sudo cat /home/marketplace/.ssh/id_ed25519.pub
+```
 
+In GitHub, open **Repository > Settings > Deploy keys > Add deploy key**:
+
+- use a recognizable title such as `marketplace-staging`;
+- paste the public key printed above; and
+- leave **Allow write access** unchecked.
+
+Prime the GitHub host key and test access:
+
+```sh
 sudo -u marketplace ssh -T git@github.com
 ```
 
-Clone repo
-```
+Confirm GitHub's host fingerprint before answering `yes`. A successful deploy
+key test says authentication succeeded but shell access is unavailable; that
+command can still return exit status 1.
+
+Clone the remote deployment branch:
+
+```sh
 sudo -u marketplace git clone \
   --branch deploy \
+  --single-branch \
   git@github.com:Darwin-Che/marketplace.git \
   /opt/marketplace/repository
 ```
 
-Create config
+Verify that the deployment script is executable:
+
+```sh
+sudo -u marketplace test -x \
+  /opt/marketplace/repository/scripts/reconcile-remote.sh
 ```
+
+## 6. Create the remote environment file
+
+Create the configuration directory and copy the tracked template:
+
+```sh
 sudo install -d \
   -m 0750 \
   -o marketplace \
@@ -53,12 +294,54 @@ sudo install \
   -g marketplace \
   /opt/marketplace/repository/remote.env.example \
   /etc/marketplace/remote.env
-
-sudo vim /etc/marketplace/remote.env
 ```
 
-Create dozzle admin user
+Generate a database password, then edit the file:
+
+```sh
+openssl rand -hex 32
+sudoedit /etc/marketplace/remote.env
 ```
+
+Set at least these values:
+
+```dotenv
+CADDY_PUBLIC_ADDRESS=VM_PUBLIC_IP
+DOZZLE_HOSTNAME=marketplace-staging
+POSTGRES_DB=marketplace
+POSTGRES_USER=marketplace
+POSTGRES_PASSWORD=PASTE_THE_GENERATED_PASSWORD
+```
+
+Use the literal static IPv4 address without `http://`, `https://`, a path, or a
+port. Keep the pinned image values from `remote.env.example` unless an upgrade
+is intentional.
+
+Verify the permissions:
+
+```sh
+sudo stat -c '%U:%G %a %n' /etc/marketplace/remote.env
+```
+
+The expected result is:
+
+```text
+marketplace:marketplace 600 /etc/marketplace/remote.env
+```
+
+This simple secret model is appropriate for the current single-VM verification
+environment: the file stays off Git and is readable only by the deployment
+user. Anyone with root or Docker access can still retrieve container secrets.
+
+Changing `POSTGRES_PASSWORD` later does not change the password already stored
+inside an initialized PostgreSQL volume. Rotate it in PostgreSQL as well before
+updating the environment file.
+
+## 7. Create the Dozzle administrator
+
+Generate Dozzle's password file without putting the password in shell history:
+
+```sh
 read -r -s -p "Dozzle admin password: " DOZZLE_ADMIN_PASSWORD
 echo
 
@@ -73,8 +356,14 @@ sudo chown marketplace:marketplace /etc/marketplace/dozzle-users.yml
 sudo chmod 0600 /etc/marketplace/dozzle-users.yml
 ```
 
-Install systemd service and timer
-```
+The remote Compose configuration refuses to start if this file is missing.
+Generate it again to replace the administrator password.
+
+## 8. Install and start the systemd reconciler
+
+Install the units from the repository:
+
+```sh
 cd /opt/marketplace/repository
 
 sudo install -m 0644 \
@@ -90,9 +379,308 @@ sudo systemctl enable --now marketplace-reconcile.timer
 sudo systemctl start marketplace-reconcile.service
 ```
 
-Check result
-```
-sudo systemctl status marketplace-reconcile.service
-sudo journalctl -u marketplace-reconcile.service -n 100 --no-pager
+The oneshot service runs as `marketplace` and has a ten-minute timeout. The
+timer first runs roughly 30 seconds after boot, then about every two minutes
+with up to 15 seconds of randomized delay.
+
+Changes to files under `deploy/systemd/` are not installed automatically. When
+those files change, repeat the two `install` commands, run `daemon-reload`, and
+restart the timer.
+
+## 9. Verify the first deployment
+
+Check the service, timer, and containers:
+
+```sh
+sudo systemctl status marketplace-reconcile.service --no-pager
+sudo systemctl status marketplace-reconcile.timer --no-pager
+sudo systemctl list-timers marketplace-reconcile.timer --all
+
+sudo journalctl \
+  -u marketplace-reconcile.service \
+  -n 100 \
+  --no-pager
+
 sudo docker ps
 ```
+
+Check the public endpoint using the literal static IP:
+
+```sh
+curl --fail --show-error https://VM_PUBLIC_IP/healthz
+```
+
+The response must be `ok`. Then open:
+
+```sh
+curl --fail --show-error https://VM_PUBLIC_IP/api/hello
+```
+
+The backend response must be `{"message": "Hello, world!"}`. Then open:
+
+```text
+https://VM_PUBLIC_IP/ops/
+```
+
+Log in with the Dozzle administrator created above. Dozzle shows container
+status, resource use, and streaming logs. Actions such as restart and stop are
+enabled; shell access and automatic container updates are disabled.
+
+Check the version that the reconciler recorded:
+
+```sh
+sudo cat /var/lib/marketplace/deployed-sha
+sudo -u marketplace git \
+  -C /opt/marketplace/repository \
+  rev-parse HEAD
+```
+
+The two commit hashes should match.
+
+## TLS without DNS
+
+`deploy/caddy/Caddyfile.remote` requests a publicly trusted certificate for the
+static IP from Let's Encrypt using its `shortlived` ACME profile. IP address
+certificates are valid for about 160 hours, so renewal must remain automated.
+Caddy renews them and stores its ACME account, certificates, and keys in the
+persistent `caddy_data` Docker volume.
+
+Ports 80 and 443 must reach this VM during validation and renewal. Caddy's
+global `default_sni` setting selects the IP certificate for clients that omit
+SNI when connecting to an IP literal through Docker/NAT.
+
+Always test with the literal address from `CADDY_PUBLIC_ADDRESS`:
+
+```text
+https://VM_PUBLIC_IP/healthz
+```
+
+A local alias such as `marketplace-ip` is a different TLS identity and will not
+match the IP certificate. If a DNS name is added later, set
+`CADDY_PUBLIC_ADDRESS` to that fully qualified name and reconcile the stack.
+
+## Deploy a revision for remote verification
+
+From a local checkout, push the revision to be tested to `deploy`:
+
+```sh
+git push origin HEAD:deploy
+```
+
+If `deploy` intentionally needs to jump to an unrelated commit, first fetch its
+current state and use the safer force option:
+
+```sh
+git fetch origin deploy
+git push --force-with-lease origin HEAD:deploy
+```
+
+The VM should pick it up within roughly two minutes. Follow the deployment:
+
+```sh
+sudo journalctl \
+  -u marketplace-reconcile.service \
+  --follow
+```
+
+To deploy immediately instead of waiting for the timer:
+
+```sh
+sudo systemctl start marketplace-reconcile.service
+```
+
+At 04:17 `America/New_York`, the GitHub workflow resets `deploy` to `main`.
+The next reconciliation therefore restores the VM to `main`. This environment
+is intentionally disposable and may be chaotic during the day.
+
+## Routine operations
+
+### View the merged remote Compose configuration
+
+```sh
+sudo -u marketplace docker compose \
+  --project-directory /opt/marketplace/repository \
+  --env-file /etc/marketplace/remote.env \
+  -f /opt/marketplace/repository/compose.yaml \
+  -f /opt/marketplace/repository/compose.remote.yaml \
+  config
+```
+
+### View container status and logs
+
+```sh
+sudo docker compose \
+  --project-directory /opt/marketplace/repository \
+  --env-file /etc/marketplace/remote.env \
+  -f /opt/marketplace/repository/compose.yaml \
+  -f /opt/marketplace/repository/compose.remote.yaml \
+  ps
+
+sudo docker logs marketplace-caddy-1 --tail 100
+sudo docker logs marketplace-postgres-1 --tail 100
+```
+
+### Apply an environment-file change
+
+Edit the file and trigger reconciliation. Its hash is tracked, so a Git commit
+change is not required:
+
+```sh
+sudoedit /etc/marketplace/remote.env
+sudo systemctl start marketplace-reconcile.service
+sudo journalctl -u marketplace-reconcile.service -n 100 --no-pager
+```
+
+### Pause automatic repair for maintenance
+
+The reconciler restores stopped or removed containers. Pause the timer before
+intentional maintenance:
+
+```sh
+sudo systemctl stop marketplace-reconcile.timer
+```
+
+Resume it afterward and immediately reconcile:
+
+```sh
+sudo systemctl start marketplace-reconcile.timer
+sudo systemctl start marketplace-reconcile.service
+```
+
+### Reboot the VM
+
+Containers use `restart: unless-stopped`, Docker starts at boot, and the
+persistent timer catches up after boot. After a reboot, verify with:
+
+```sh
+sudo systemctl status docker marketplace-reconcile.timer --no-pager
+sudo docker ps
+curl --fail https://VM_PUBLIC_IP/healthz
+```
+
+## Troubleshooting
+
+### The VM did not deploy the latest `deploy` commit
+
+Compare the local checkout, remote-tracking branch, and recorded deployment:
+
+```sh
+sudo -u marketplace git \
+  -C /opt/marketplace/repository \
+  rev-parse HEAD
+
+sudo -u marketplace git \
+  -C /opt/marketplace/repository \
+  rev-parse origin/deploy
+
+sudo cat /var/lib/marketplace/deployed-sha
+sudo journalctl -u marketplace-reconcile.service -n 200 --no-pager
+```
+
+Manually test GitHub access if fetch failed:
+
+```sh
+sudo -u marketplace ssh -T git@github.com
+sudo -u marketplace git \
+  -C /opt/marketplace/repository \
+  fetch origin deploy
+```
+
+### The checked-out Caddyfile is new but the container has the old one
+
+Inspect the file mounted in the running container:
+
+```sh
+sudo docker exec marketplace-caddy-1 \
+  sed -n '1,30p' /etc/caddy/Caddyfile
+```
+
+Run the reconciler first. If the mounted Compose config is still stale, force
+only Caddy to be recreated:
+
+```sh
+sudo -u marketplace docker compose \
+  --project-directory /opt/marketplace/repository \
+  --env-file /etc/marketplace/remote.env \
+  -f /opt/marketplace/repository/compose.yaml \
+  -f /opt/marketplace/repository/compose.remote.yaml \
+  up -d --force-recreate --no-deps caddy
+```
+
+### HTTPS returns a TLS internal error
+
+Confirm all of the following:
+
+1. the browser or `curl` uses the literal value of `CADDY_PUBLIC_ADDRESS`;
+2. the GCE external IPv4 address is static and still matches that value;
+3. inbound TCP ports 80 and 443 are allowed and reach Caddy;
+4. the running Caddyfile begins with the `default_sni` global option; and
+5. Caddy successfully obtained the certificate.
+
+Inspect recent certificate and handshake logs:
+
+```sh
+sudo docker logs marketplace-caddy-1 --since 15m
+curl -v https://VM_PUBLIC_IP/healthz
+```
+
+Successful issuance appears as `certificate obtained successfully` for the
+public IP. Do not delete the Caddy data volume as a first troubleshooting step;
+it contains the ACME account and issued certificates.
+
+### Dozzle is unavailable
+
+Check its health and authentication file:
+
+```sh
+sudo docker ps --filter name=marketplace-dozzle-1
+sudo docker logs marketplace-dozzle-1 --tail 100
+sudo stat -c '%U:%G %a %n' /etc/marketplace/dozzle-users.yml
+```
+
+The expected file mode is `marketplace:marketplace 600`. Use `/ops/` with the
+trailing slash when opening the dashboard.
+
+### PostgreSQL is unhealthy
+
+```sh
+sudo docker logs marketplace-postgres-1 --tail 200
+sudo docker exec marketplace-postgres-1 \
+  pg_isready -U marketplace -d marketplace
+```
+
+The PostgreSQL volume survives container recreation, Compose `down`, and VM
+reboots. It does not survive deletion of the VM's boot disk.
+
+## Data durability and backups
+
+This repository does not yet configure automated PostgreSQL backups. The named
+Docker volume protects against container replacement, not VM or disk loss.
+Before storing important data, add scheduled `pg_dump` backups to storage
+outside this VM and test restoration. Also consider GCE disk snapshots, but do
+not treat crash-consistent disk snapshots as a substitute for a tested logical
+database backup.
+
+Never run `docker compose down --volumes` on this VM unless permanent deletion
+of PostgreSQL data and Caddy state is intended.
+
+## Important VM paths
+
+| Path | Purpose |
+| --- | --- |
+| `/opt/marketplace/repository` | Dedicated checkout of `origin/deploy` |
+| `/etc/marketplace/remote.env` | Remote configuration and secrets |
+| `/etc/marketplace/dozzle-users.yml` | Dozzle users and password hashes |
+| `/var/lib/marketplace/deployed-sha` | Last successfully deployed Git commit |
+| `/var/lib/marketplace/deployed-env-sha` | Hash of the deployed environment file |
+| `/run/marketplace/reconcile.lock` | Prevents overlapping reconciliations |
+| `/etc/systemd/system/marketplace-reconcile.*` | Installed service and timer |
+
+## References
+
+- [Install Docker Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
+- [Configure static external IP addresses on GCE](https://docs.cloud.google.com/compute/docs/ip-addresses/configure-static-external-ip-address)
+- [Use Google Cloud VPC firewall rules](https://docs.cloud.google.com/firewall/docs/using-firewalls)
+- [Manage GitHub deploy keys](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
+- [GitHub scheduled workflow behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+- [Let's Encrypt IP address and short-lived certificates](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability)

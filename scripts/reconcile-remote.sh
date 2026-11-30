@@ -61,12 +61,14 @@ if [[ -r "${DEPLOYED_ENV_SHA_FILE}" ]]; then
 fi
 
 PULL_ARGS=()
+BUILD_ARGS=()
 if [[ "${DESIRED_SHA}" == "${CURRENT_SHA}" && "${DESIRED_ENV_SHA}" == "${CURRENT_ENV_SHA}" ]]; then
   log "Checking runtime state for ${DESIRED_SHA}"
 else
   log "Reconciling ${CURRENT_SHA:-none} -> ${DESIRED_SHA}"
   git -C "${REPO_DIR}" reset --hard "${DESIRED_SHA}"
   PULL_ARGS=(--pull always)
+  BUILD_ARGS=(--build)
 fi
 
 compose=(
@@ -81,6 +83,7 @@ compose=(
 "${compose[@]}" up \
   --detach \
   "${PULL_ARGS[@]}" \
+  "${BUILD_ARGS[@]}" \
   --remove-orphans \
   --wait \
   --wait-timeout 120

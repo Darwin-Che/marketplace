@@ -1,8 +1,8 @@
 # Marketplace
 
 Monorepo framework for local development and a single-VM remote verification
-environment. The initial stack contains PostgreSQL, a Caddy edge gateway, and
-a Dozzle operations dashboard.
+environment. The initial stack contains a small FastAPI backend, PostgreSQL, a
+Caddy edge gateway, and a Dozzle operations dashboard.
 
 ## Compose layout
 
@@ -37,8 +37,16 @@ Verify the edge gateway:
 curl http://127.0.0.1:8080/healthz
 ```
 
-It returns `ok`. All other paths return `404` until an application route is
-added to `deploy/caddy/routes.Caddyfile`.
+It returns `ok`. Call the example Python backend through Caddy:
+
+```sh
+curl http://127.0.0.1:8080/api/hello
+```
+
+It returns `{"message": "Hello, world!"}`. FastAPI's interactive OpenAPI
+documentation is available at `http://127.0.0.1:8080/api/docs`. The backend is
+not published on a host port; it is reachable only through Caddy or from the
+Docker networks.
 
 Open `http://127.0.0.1:8080/ops/` to view local container status and logs.
 Local access is unauthenticated because Caddy binds only to the loopback
@@ -59,6 +67,10 @@ docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml ps
 
 # Follow database logs
 docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml logs -f postgres
+
+# Rebuild the FastAPI backend after editing it
+docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml \
+  up -d --build hello
 
 # Open psql inside the container
 docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml \

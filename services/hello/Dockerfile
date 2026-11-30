@@ -1,0 +1,16 @@
+FROM python:3.13-slim-bookworm
+
+WORKDIR /app
+
+RUN useradd --create-home --uid 10001 app
+
+COPY requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir --requirement requirements.txt
+
+COPY app.py ./app.py
+
+USER app
+
+EXPOSE 8000
+
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--root-path", "/api", "--proxy-headers", "--forwarded-allow-ips", "*"]

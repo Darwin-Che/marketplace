@@ -7,6 +7,10 @@ handle /healthz {
 	respond "ok" 200
 }
 
+handle_path /api/* {
+	reverse_proxy hello:8000
+}
+
 # Keep the /ops prefix because Dozzle uses it when generating asset URLs.
 @dozzle path /ops /ops/*
 handle @dozzle {
@@ -15,12 +19,7 @@ handle @dozzle {
 	}
 }
 
-# Future application routes belong above this fallback. For example:
-# handle_path /api/* {
-# 	reverse_proxy api:8080
-# }
-
 handle {
 	encode zstd gzip
-	respond "No application service is configured yet." 404
+	respond "Not found." 404
 }

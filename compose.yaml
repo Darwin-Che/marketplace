@@ -1,6 +1,26 @@
 name: marketplace
 
 services:
+  hello:
+    build:
+      context: ./services/hello
+    environment:
+      PORT: "8000"
+      PYTHONUNBUFFERED: "1"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/healthz", timeout=2).read()
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - edge
+      - backend
+
   caddy:
     image: ${CADDY_IMAGE:-caddy:2.11.9-alpine}
     environment:
