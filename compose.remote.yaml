@@ -1,4 +1,12 @@
 services:
+  web:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
   hello:
     restart: unless-stopped
     logging:
@@ -52,4 +60,3 @@ services:
 configs:
   caddyfile_remote:
     file: ./deploy/caddy/Caddyfile.remote
-

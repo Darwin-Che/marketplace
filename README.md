@@ -1,8 +1,8 @@
 # Marketplace
 
 Monorepo framework for local development and a single-VM remote verification
-environment. The initial stack contains a small FastAPI backend, PostgreSQL, a
-Caddy edge gateway, and a Dozzle operations dashboard.
+environment. The initial stack contains a Next.js frontend, a small FastAPI
+backend, PostgreSQL, a Caddy edge gateway, and a Dozzle operations dashboard.
 
 ## Compose layout
 
@@ -11,6 +11,8 @@ Caddy edge gateway, and a Dozzle operations dashboard.
   interface.
 - `compose.remote.yaml` publishes only Caddy on ports 80/443 and adds remote
   restart and log-rotation policies. PostgreSQL stays private.
+- Next.js is reachable through Caddy at `/`. The local override also publishes
+  it on the loopback interface for direct development access.
 - Dozzle is reachable only through Caddy. It has no directly published port.
 
 ## Run the stack locally
@@ -28,7 +30,7 @@ docker compose \
   --env-file .env.local \
   -f compose.yaml \
   -f compose.local.yaml \
-  up -d --wait
+  up -d --build --wait
 ```
 
 Verify the edge gateway:
@@ -47,6 +49,17 @@ It returns `{"message": "Hello, world!"}`. FastAPI's interactive OpenAPI
 documentation is available at `http://127.0.0.1:8080/api/docs`. The backend is
 not published on a host port; it is reachable only through Caddy or from the
 Docker networks.
+
+Open `http://127.0.0.1:8080/` to view the Next.js frontend. The frontend is
+also available directly at `http://127.0.0.1:3000/` during local
+development. Server Components can call FastAPI at the Docker-internal
+`BACKEND_INTERNAL_URL`; browser code should use `/api`.
+
+The local Compose override runs `next dev` and bind-mounts `services/web/src`
+and `services/web/public`. Saving application code triggers Next.js Fast
+Refresh without rebuilding or restarting the container. Changes to dependency
+files, Next.js configuration, or the Dockerfile still require rebuilding the
+web image.
 
 Open `http://127.0.0.1:8080/ops/` to view local container status and logs.
 Local access is unauthenticated because Caddy binds only to the loopback
@@ -71,6 +84,14 @@ docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml logs 
 # Rebuild the FastAPI backend after editing it
 docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml \
   up -d --build hello
+
+# Follow the Next.js development logs
+docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml \
+  logs -f web
+
+# Rebuild after changing package files, Next.js configuration, or the Dockerfile
+docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml \
+  up -d --build web
 
 # Open psql inside the container
 docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml \

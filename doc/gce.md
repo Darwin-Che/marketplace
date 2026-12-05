@@ -6,6 +6,7 @@ Compute Engine VM. It assumes an Ubuntu 24.04 LTS VM and the repository
 
 The remote stack currently contains:
 
+- a Next.js frontend at `/`
 - a FastAPI hello-world backend at `/api/hello`, with docs at `/api/docs`
 - Caddy on public ports 80 and 443
 - Dozzle at `/ops/`, behind Caddy and password authentication
@@ -28,7 +29,7 @@ GitHub deploy branch
       |
       | scripts/reconcile-remote.sh
       v
-Docker Compose: FastAPI backend + Caddy + Dozzle + PostgreSQL
+Docker Compose: Next.js + FastAPI + Caddy + Dozzle + PostgreSQL
 
 04:17 America/New_York every day:
 GitHub Actions force-resets deploy to main
@@ -417,6 +418,15 @@ curl --fail --show-error https://VM_PUBLIC_IP/api/hello
 ```
 
 The backend response must be `{"message": "Hello, world!"}`. Then open:
+
+```text
+https://VM_PUBLIC_IP/
+```
+
+The Next.js frontend should load through Caddy. The frontend container is not
+published directly. Next.js server-side requests use the Docker-internal
+`BACKEND_INTERNAL_URL`, while browser requests use the same-origin `/api`
+prefix. Then open:
 
 ```text
 https://VM_PUBLIC_IP/ops/
