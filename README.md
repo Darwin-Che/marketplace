@@ -103,6 +103,11 @@ docker compose --env-file .env.local -f compose.yaml -f compose.local.yaml down
 
 Running `down --volumes` also deletes the local database and cannot be undone.
 
+Use `make local` to start or rebuild the local stack. Use `make delete` to stop
+and remove its containers and networks, including orphaned service containers.
+Named volumes and built images are preserved, so database data survives the
+next `make local`.
+
 ## Remote reconciliation
 
 The remote VM keeps a dedicated checkout at `/opt/marketplace/repository`.
