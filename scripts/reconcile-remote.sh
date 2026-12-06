@@ -7,8 +7,10 @@ readonly ENV_FILE="${MARKETPLACE_ENV_FILE:-/etc/marketplace/remote.env}"
 readonly STATE_DIR="${MARKETPLACE_STATE_DIR:-/var/lib/marketplace}"
 readonly RUNTIME_DIR="${MARKETPLACE_RUNTIME_DIR:-/run/marketplace}"
 readonly DEPLOY_BRANCH="${MARKETPLACE_DEPLOY_BRANCH:-deploy}"
+readonly DEPLOYMENT_STRATEGY_VERSION="2"
 readonly DEPLOYED_SHA_FILE="${STATE_DIR}/deployed-sha"
 readonly DEPLOYED_ENV_SHA_FILE="${STATE_DIR}/deployed-env-sha"
+readonly DEPLOYED_STRATEGY_VERSION_FILE="${STATE_DIR}/deployed-strategy-version"
 readonly LOCK_FILE="${RUNTIME_DIR}/reconcile.lock"
 
 log() {
@@ -53,22 +55,30 @@ ENV_HASH_OUTPUT="$(sha256sum "${ENV_FILE}")"
 readonly DESIRED_ENV_SHA="${ENV_HASH_OUTPUT%% *}"
 CURRENT_SHA=""
 CURRENT_ENV_SHA=""
+CURRENT_STRATEGY_VERSION=""
 if [[ -r "${DEPLOYED_SHA_FILE}" ]]; then
   CURRENT_SHA="$(<"${DEPLOYED_SHA_FILE}")"
 fi
 if [[ -r "${DEPLOYED_ENV_SHA_FILE}" ]]; then
   CURRENT_ENV_SHA="$(<"${DEPLOYED_ENV_SHA_FILE}")"
 fi
+if [[ -r "${DEPLOYED_STRATEGY_VERSION_FILE}" ]]; then
+  CURRENT_STRATEGY_VERSION="$(<"${DEPLOYED_STRATEGY_VERSION_FILE}")"
+fi
 
 PULL_ARGS=()
 BUILD_ARGS=()
-if [[ "${DESIRED_SHA}" == "${CURRENT_SHA}" && "${DESIRED_ENV_SHA}" == "${CURRENT_ENV_SHA}" ]]; then
+RECREATE_ARGS=()
+if [[ "${DESIRED_SHA}" == "${CURRENT_SHA}" && \
+  "${DESIRED_ENV_SHA}" == "${CURRENT_ENV_SHA}" && \
+  "${DEPLOYMENT_STRATEGY_VERSION}" == "${CURRENT_STRATEGY_VERSION}" ]]; then
   log "Checking runtime state for ${DESIRED_SHA}"
 else
   log "Reconciling ${CURRENT_SHA:-none} -> ${DESIRED_SHA}"
   git -C "${REPO_DIR}" reset --hard "${DESIRED_SHA}"
   PULL_ARGS=(--pull always)
   BUILD_ARGS=(--build)
+  RECREATE_ARGS=(--force-recreate)
 fi
 
 compose=(
@@ -84,13 +94,13 @@ compose=(
   --detach \
   "${PULL_ARGS[@]}" \
   "${BUILD_ARGS[@]}" \
+  "${RECREATE_ARGS[@]}" \
   --remove-orphans \
   --wait \
   --wait-timeout 120
-"${compose[@]}" exec --no-TTY caddy \
-  caddy reload --config /etc/caddy/Caddyfile
 
 printf '%s\n' "${DESIRED_SHA}" >"${DEPLOYED_SHA_FILE}"
 printf '%s\n' "${DESIRED_ENV_SHA}" >"${DEPLOYED_ENV_SHA_FILE}"
+printf '%s\n' "${DEPLOYMENT_STRATEGY_VERSION}" >"${DEPLOYED_STRATEGY_VERSION_FILE}"
 log "Successfully deployed ${DESIRED_SHA}"
 

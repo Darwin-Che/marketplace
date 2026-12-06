@@ -43,12 +43,15 @@ Linux user. The script:
 3. hard-resets the dedicated VM checkout to that commit when it changed;
 4. detects changes to `/etc/marketplace/remote.env`;
 5. validates the merged Compose configuration;
-6. pulls images when the commit or environment changed;
+6. pulls images, rebuilds application images, and force-recreates every
+   container when the commit, environment, or deployment strategy changed;
 7. reconciles the containers and waits for their health checks; and
-8. records the successfully deployed Git and environment hashes.
+8. records the successfully deployed Git, environment, and strategy state.
 
 It also runs Compose against unchanged revisions. This repairs a container that
-was stopped or removed manually.
+was stopped or removed manually without restarting healthy containers. Full
+recreation preserves named volumes, including PostgreSQL data and Caddy's TLS
+state, but briefly interrupts every service.
 
 ## 1. Prepare GitHub
 
@@ -533,7 +536,8 @@ sudo docker logs marketplace-postgres-1 --tail 100
 ### Apply an environment-file change
 
 Edit the file and trigger reconciliation. Its hash is tracked, so a Git commit
-change is not required:
+change is not required. An environment change rebuilds and recreates the same
+stack as a Git change:
 
 ```sh
 sudoedit /etc/marketplace/remote.env
@@ -598,6 +602,16 @@ sudo -u marketplace git \
 
 ### The checked-out Caddyfile is new but the container has the old one
 
+Deployment strategy version 2 force-recreates the complete stack after a Git
+or environment change, so a successfully reconciled deployment should not have
+a stale Caddy config. Check that the updated reconciler has run:
+
+```sh
+sudo systemctl start marketplace-reconcile.service
+sudo cat /var/lib/marketplace/deployed-strategy-version
+sudo journalctl -u marketplace-reconcile.service -n 100 --no-pager
+```
+
 Inspect the file mounted in the running container:
 
 ```sh
@@ -605,8 +619,8 @@ sudo docker exec marketplace-caddy-1 \
   sed -n '1,30p' /etc/caddy/Caddyfile
 ```
 
-Run the reconciler first. If the mounted Compose config is still stale, force
-only Caddy to be recreated:
+If the mounted Compose config is still stale, force the complete stack to be
+recreated once and inspect the reconciliation journal:
 
 ```sh
 sudo -u marketplace docker compose \
@@ -614,7 +628,7 @@ sudo -u marketplace docker compose \
   --env-file /etc/marketplace/remote.env \
   -f /opt/marketplace/repository/compose.yaml \
   -f /opt/marketplace/repository/compose.remote.yaml \
-  up -d --force-recreate --no-deps caddy
+  up -d --build --force-recreate --remove-orphans --wait --wait-timeout 120
 ```
 
 ### HTTPS returns a TLS internal error
@@ -683,6 +697,7 @@ of PostgreSQL data and Caddy state is intended.
 | `/etc/marketplace/dozzle-users.yml` | Dozzle users and password hashes |
 | `/var/lib/marketplace/deployed-sha` | Last successfully deployed Git commit |
 | `/var/lib/marketplace/deployed-env-sha` | Hash of the deployed environment file |
+| `/var/lib/marketplace/deployed-strategy-version` | Last applied deployment behavior version |
 | `/run/marketplace/reconcile.lock` | Prevents overlapping reconciliations |
 | `/etc/systemd/system/marketplace-reconcile.*` | Installed service and timer |
 
