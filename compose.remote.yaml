@@ -50,6 +50,8 @@ services:
         max-file: "3"
 
   postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
     restart: unless-stopped
     logging:
       driver: json-file

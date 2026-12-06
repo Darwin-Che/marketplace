@@ -4,6 +4,14 @@ This runbook provisions the Marketplace verification environment on one Google
 Compute Engine VM. It assumes an Ubuntu 24.04 LTS VM and the repository
 `Darwin-Che/marketplace`.
 
+For development on your own computer, see [the local development guide](local-dev.md).
+
+Shared configuration is fixed in `compose.yaml`; VM-specific behavior lives
+in `compose.remote.yaml`. Only the remote override uses `${...}` substitution,
+for `CADDY_PUBLIC_ADDRESS` and `POSTGRES_PASSWORD`, loaded from the protected
+`/etc/marketplace/remote.env` file. Image versions, database name and username,
+and the internal backend URL are fixed in Compose.
+
 The remote stack currently contains:
 
 - a Next.js frontend at `/`
@@ -307,19 +315,16 @@ openssl rand -hex 32
 sudoedit /etc/marketplace/remote.env
 ```
 
-Set at least these values:
+Set these two values; other service settings are fixed in the Compose files:
 
 ```dotenv
 CADDY_PUBLIC_ADDRESS=VM_PUBLIC_IP
-DOZZLE_HOSTNAME=marketplace-staging
-POSTGRES_DB=marketplace
-POSTGRES_USER=marketplace
 POSTGRES_PASSWORD=PASTE_THE_GENERATED_PASSWORD
 ```
 
 Use the literal static IPv4 address without `http://`, `https://`, a path, or a
-port. Keep the pinned image values from `remote.env.example` unless an upgrade
-is intentional.
+port. Service image versions are fixed in `compose.yaml`; update them there
+when intentionally upgrading.
 
 Verify the permissions:
 

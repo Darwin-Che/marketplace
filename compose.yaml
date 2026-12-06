@@ -5,11 +5,7 @@ services:
     build:
       context: ./services/web
     environment:
-      BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://hello:8000}
-      HOSTNAME: 0.0.0.0
-      NEXT_TELEMETRY_DISABLED: "1"
-      NODE_ENV: production
-      PORT: "3000"
+      BACKEND_INTERNAL_URL: http://hello:8000
     healthcheck:
       test:
         - CMD
@@ -46,9 +42,9 @@ services:
       - backend
 
   caddy:
-    image: ${CADDY_IMAGE:-caddy:2.11.9-alpine}
+    image: caddy:2.11.9-alpine
     environment:
-      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-:80}
+      CADDY_SITE_ADDRESS: ":80"
     configs:
       - source: caddyfile
         target: /etc/caddy/Caddyfile
@@ -61,14 +57,14 @@ services:
       - edge
 
   dozzle:
-    image: ${DOZZLE_IMAGE:-amir20/dozzle:v11.4.3}
+    image: amir20/dozzle:v11.4.3
     environment:
       DOZZLE_BASE: /ops
       DOZZLE_DISABLE_SETUP_WIZARD: "true"
       DOZZLE_ENABLE_ACTIONS: "true"
       DOZZLE_ENABLE_SHELL: "false"
       DOZZLE_FILTER: label=com.docker.compose.project=marketplace
-      DOZZLE_HOSTNAME: ${DOZZLE_HOSTNAME:-marketplace}
+      DOZZLE_HOSTNAME: marketplace
       DOZZLE_UPDATE_CONTAINERS: "off"
     healthcheck:
       test:
@@ -86,15 +82,18 @@ services:
       - edge
 
   postgres:
-    image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
+    image: postgres:17-bookworm
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-marketplace}
-      POSTGRES_USER: ${POSTGRES_USER:-marketplace}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: marketplace
+      POSTGRES_USER: marketplace
     healthcheck:
       test:
-        - CMD-SHELL
-        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+        - CMD
+        - pg_isready
+        - -U
+        - marketplace
+        - -d
+        - marketplace
       interval: 5s
       timeout: 5s
       retries: 10
