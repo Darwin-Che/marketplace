@@ -5,6 +5,9 @@ import { SiteNavigation } from "@/components/navigation/site-navigation";
 export function SiteHeader() {
   return (
     <header className="border-b border-border bg-background/95 backdrop-blur-sm">
+      {/**
+       * The “Skip to content” link is normally offscreen and becomes visible when focused with the keyboard. It targets the layout’s <main id="main-content">, allowing users to bypass the navigation. Links also have visible keyboard-focus outlines, and decorative icons are hidden from screen readers.
+       */}
       <a
         href="#main-content"
         className="fixed -top-20 left-4 z-50 rounded-lg bg-primary px-5 py-3 text-primary-foreground focus:top-3"
@@ -19,9 +22,14 @@ export function SiteHeader() {
         >
           <Store size={23} aria-hidden="true" /> Marketplace
         </Link>
+
+        {/**
+         * The following className makes the component to be only visible on large screens (desktop)
+         */}
         <div className="hidden min-w-0 flex-1 lg:block">
           <SiteNavigation />
         </div>
+
         <Link
           href="/publish"
           className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4 lg:ml-0"

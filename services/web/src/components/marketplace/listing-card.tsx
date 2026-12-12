@@ -33,16 +33,23 @@ export function ListingCard({ listing }: { listing: Listing }) {
             title={listing.title}
             className="line-clamp-2 text-base font-bold leading-snug tracking-[-0.3px] [overflow-wrap:anywhere] sm:text-lg"
           >
-            <Link href={`/listings/${listing.id}`} className="rounded-sm after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring">
+            <Link
+              href={`/listings/${listing.id}`}
+              className="rounded-sm after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring"
+            >
               {listing.title}
             </Link>
           </h2>
           <p className="shrink-0 whitespace-nowrap text-lg font-bold leading-snug tracking-[-0.5px] text-primary sm:text-xl">
             <span className="sr-only">Price: </span>
-            {listing.price === 0 ? "Free" : priceFormatter.format(listing.price)}
+            {listing.price === 0
+              ? "Free"
+              : priceFormatter.format(listing.price)}
           </p>
           <p className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">
-            <span className="min-w-0 [overflow-wrap:anywhere]">{listing.publisher.name}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {listing.publisher.name}
+            </span>
             <span className="inline-flex items-center gap-1.5">
               <span aria-hidden="true">·</span>
               <RelativeTime dateTime={listing.created_at} />

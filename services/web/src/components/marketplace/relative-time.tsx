@@ -1,25 +1,24 @@
-"use client";
-
-import { startTransition, useEffect, useState } from "react";
-import { formatTimeAgo } from "@/lib/utils";
+import { io } from "next/cache";
+import { Suspense } from "react";
+import { RelativeTimeClient } from "@/components/marketplace/relative-time-client";
 
 export function RelativeTime({ dateTime }: { dateTime: string }) {
-  const [now, setNow] = useState<number | null>(null);
-
-  useEffect(() => {
-    const tick = () => startTransition(() => setNow(Date.now()));
-    tick();
-    const interval = setInterval(tick, 60_000);
-    return () => clearInterval(interval);
-  }, []);
-
   return (
-    <time
-      dateTime={dateTime}
-      title={dateTime}
-      className="shrink-0 whitespace-nowrap"
+    <Suspense
+      fallback={
+        <span aria-hidden="true" className="inline-block w-[3ch] shrink-0" />
+      }
     >
-      {now === null ? dateTime.slice(0, 10) : formatTimeAgo(dateTime, now)}
-    </time>
+      <RequestRelativeTime dateTime={dateTime} />
+    </Suspense>
   );
+}
+
+async function RequestRelativeTime({ dateTime }: { dateTime: string }) {
+  // Capture the clock per request, rather than baking it into the static shell.
+  // await io() tells Next.js to perform this work at request time. That prevents the current time from being captured during the build and becoming stale.
+  await io();
+  // eslint-disable-next-line react-hooks/purity -- Request-time value shared with the browser for hydration.
+  const initialNow = Date.now();
+  return <RelativeTimeClient dateTime={dateTime} initialNow={initialNow} />;
 }
