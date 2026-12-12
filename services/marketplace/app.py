@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 
 from listing_models import Listing, ListingsResponse
 
@@ -40,6 +40,27 @@ async def get_listings(
         limit=limit,
         offset=offset,
     )
+
+
+@app.get(
+    "/listings/{listing_id}",
+    response_model=Listing,
+    tags=["listings"],
+    responses={404: {"description": "Listing not found or unavailable"}},
+)
+async def get_listing(listing_id: str) -> Listing:
+    """Return one available mock listing by its ID."""
+    listing = next(
+        (
+            item
+            for item in MOCK_LISTINGS
+            if item.id == listing_id and item.status == "available"
+        ),
+        None,
+    )
+    if listing is None:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    return listing
 
 
 @app.get("/hello")

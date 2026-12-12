@@ -104,6 +104,17 @@ then ID descending. `limit` defaults to 20 and accepts 1–100; `offset` default
 to 0 and must be nonnegative. Invalid pagination returns HTTP 422. An offset
 beyond the results returns an empty `items` array with the same `total`.
 
+Fetch an individual listing by ID:
+
+```sh
+curl --fail 'http://localhost:8080/api/listings/chair'
+```
+
+`GET /api/listings/{id}` returns a single `Listing` object for an available
+item. Missing, hidden, sold, and archived items all return HTTP 404 with
+`{"detail": "Listing not found"}`. This endpoint uses the same backend mock
+data as the list endpoint and does not access PostgreSQL.
+
 The FastAPI route is `/listings`; Caddy exposes it as `/api/listings`. See
 `/api/docs` for the response schema. Backend mock data lives in
 `services/marketplace/mock_listings.json`.
@@ -111,7 +122,10 @@ The FastAPI route is `/listings`; Caddy exposes it as `/api/listings`. See
 ### Next.js listings data source
 
 The home page reads the listings endpoint on the Next.js server and supports
-Previous/Next pagination. `src/lib/listings.ts` selects the source;
+Previous/Next pagination using webpage URLs such as `/?page=2`. Pages are
+numbered from 1, with 20 items per page; Next.js translates the page number
+into the backend's `limit` and `offset` arguments. Missing or invalid page
+numbers use page 1. `src/lib/listings.ts` selects the source;
 `src/lib/listings-client.ts` selects either `listings/api-client.ts` or
 `listings/mock-client.ts`. Response validation lives in `listings/response.ts`;
 the contract and pagination rules live in `listings/shared.ts`. The six local
@@ -147,9 +161,11 @@ needed. The local Compose override reads `LISTINGS_SOURCE` from your shell,
 defaulting to `api`. Remote deployments use `api` from the shared Compose file.
 An unsupported source value is a configuration error.
 
-The API client temporarily finds individual listings through paginated list
-requests until a detail endpoint exists. The mock client looks up the ID directly
-in its local fixtures. Keyword search remains
+The API client's `getListing(id)` makes one request to `/listings/{id}` and
+maps HTTP 404 to `undefined`, allowing the detail page to show its not-found
+state. Other HTTP errors, network failures, and invalid responses propagate to
+the error boundary. The mock client looks up the ID directly in its local
+fixtures. Keyword search remains
 on its existing local demo data; it does not filter just one backend page.
 
 To run the backend endpoint tests locally with Python 3.13 or newer:

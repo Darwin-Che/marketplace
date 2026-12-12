@@ -3,17 +3,22 @@ import { Suspense } from "react";
 import { ListingGrid } from "@/components/marketplace/listing-grid";
 import { getListings } from "@/lib/listings";
 
-type SearchParams = Promise<{ offset?: string | string[] }>;
+const PAGE_SIZE = 20;
+
+type SearchParams = Promise<{ page?: string | string[] }>;
 
 async function HomeListings({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const rawOffset = Array.isArray(params.offset)
-    ? params.offset[0]
-    : params.offset;
-  const parsedOffset = Number(rawOffset ?? 0);
-  const offset =
-    Number.isSafeInteger(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
-  const page = await getListings({ limit: 20, offset });
+  const rawPage = Array.isArray(params.page) ? params.page[0] : params.page;
+  const parsedPage = Number(rawPage ?? 1);
+  const pageNumber =
+    Number.isSafeInteger(parsedPage) &&
+    parsedPage >= 1 &&
+    Number.isSafeInteger((parsedPage - 1) * PAGE_SIZE)
+      ? parsedPage
+      : 1;
+  const offset = (pageNumber - 1) * PAGE_SIZE;
+  const page = await getListings({ limit: PAGE_SIZE, offset });
   const nextOffset = page.offset + page.limit;
 
   return (
@@ -38,7 +43,7 @@ async function HomeListings({ searchParams }: { searchParams: SearchParams }) {
           {page.offset > 0 && (
             <Link
               className="rounded px-2 py-3 font-medium text-primary focus-visible:outline-2 focus-visible:outline-ring"
-              href={`/?offset=${Math.max(0, page.offset - page.limit)}`}
+              href={pageNumber === 2 ? "/" : `/?page=${pageNumber - 1}`}
             >
               Previous
             </Link>
@@ -46,7 +51,7 @@ async function HomeListings({ searchParams }: { searchParams: SearchParams }) {
           {nextOffset < page.total && (
             <Link
               className="rounded px-2 py-3 font-medium text-primary focus-visible:outline-2 focus-visible:outline-ring"
-              href={`/?offset=${nextOffset}`}
+              href={`/?page=${pageNumber + 1}`}
             >
               Next
             </Link>

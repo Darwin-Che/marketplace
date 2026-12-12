@@ -46,6 +46,13 @@ function isListing(value: unknown): value is Listing {
   );
 }
 
+export function parseListingResponse(data: unknown, id: string): Listing {
+  if (!isListing(data) || data.id !== id || data.status !== "available") {
+    throw new Error("Listings API returned an invalid listing response.");
+  }
+  return data;
+}
+
 export function parseListingsResponse(
   data: unknown,
   { limit, offset }: Required<ListingsQuery>,

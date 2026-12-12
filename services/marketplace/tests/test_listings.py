@@ -103,3 +103,40 @@ class ListingsTests(unittest.TestCase):
     def test_existing_diagnostic_endpoints(self):
         self.assertEqual(self.client.get("/healthz").json(), {"status": "ok"})
         self.assertEqual(self.client.get("/hello").json(), {"message": "Hello, world!"})
+
+    def test_detail_returns_each_available_listing(self):
+        for listing in api.MOCK_LISTINGS:
+            with self.subTest(listing_id=listing.id):
+                response = self.client.get(f"/listings/{listing.id}")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), listing.model_dump(mode="json"))
+
+    def test_detail_missing_listing_returns_404(self):
+        response = self.client.get("/listings/does-not-exist")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"detail": "Listing not found"})
+
+    def test_detail_nonpublic_listings_return_404(self):
+        for status in ("hidden", "sold", "archived"):
+            with self.subTest(status=status):
+                private = api.MOCK_LISTINGS[0].model_copy(update={"status": status})
+                with patch.object(api, "MOCK_LISTINGS", (private,)):
+                    response = self.client.get(f"/listings/{private.id}")
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.json(), {"detail": "Listing not found"})
+
+    def test_detail_gateway_prefix(self):
+        with TestClient(api.app, root_path="/api") as client:
+            response = client.get("/api/listings/study-books")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["id"], "study-books")
+
+    def test_detail_openapi_schema(self):
+        schema = self.client.get("/openapi.json").json()
+        operation = schema["paths"]["/listings/{listing_id}"]["get"]
+        self.assertEqual(operation["parameters"][0]["name"], "listing_id")
+        self.assertEqual(
+            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            "#/components/schemas/Listing",
+        )
+        self.assertIn("404", operation["responses"])

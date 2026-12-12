@@ -181,45 +181,94 @@ test("mock detail lookup returns an isolated available listing without fetching"
   );
 });
 
-test("API detail lookup reaches later pages and stops at the end", async () => {
-  const offsets = [];
+for (const baseUrl of [
+  "http://marketplace:8000",
+  "http://localhost:8080/api/",
+]) {
+  test(`API detail makes one direct request: ${baseUrl}`, async () => {
+    const expected = demoListings[0];
+    let calls = 0;
+    const service = client({
+      source: "api",
+      baseUrl,
+      fetcher: async (url, options) => {
+        calls++;
+        assert.equal(
+          String(url),
+          `${baseUrl.replace(/\/+$/, "")}/listings/chair`,
+        );
+        assert.equal(url.search, "");
+        assert.equal(options.cache, "no-store");
+        assert.ok(options.signal instanceof AbortSignal);
+        return Response.json(expected);
+      },
+    });
+    assert.deepEqual(await service.getListing("chair"), expected);
+    assert.equal(calls, 1);
+  });
+}
+
+test("API detail encodes the ID as a path segment", async () => {
+  const id = "chair ?&#%";
+  const expected = { ...demoListings[0], id };
   const service = client({
     source: "api",
     fetcher: async (url) => {
-      const limit = Number(url.searchParams.get("limit"));
-      const offset = Number(url.searchParams.get("offset"));
-      offsets.push(offset);
-      return Response.json({
-        items:
-          offset === 0
-            ? Array.from({ length: 100 }, (_, id) => ({
-                ...demoListings[0],
-                id: String(id),
-              }))
-            : [{ ...demoListings[0], id: "last" }],
-        total: 101,
-        limit,
-        offset,
-      });
+      assert.equal(url.pathname, `/listings/${encodeURIComponent(id)}`);
+      assert.equal(url.search, "");
+      assert.equal(url.hash, "");
+      return Response.json(expected);
     },
   });
-  assert.equal((await service.getListing("last")).id, "last");
-  assert.deepEqual(offsets, [0, 100]);
-  offsets.length = 0;
-  assert.equal(await service.getListing("missing"), undefined);
-  assert.deepEqual(offsets, [0, 100]);
+  assert.deepEqual(await service.getListing(id), expected);
 });
 
-test("API detail lookup stops for an empty collection and propagates failures", async () => {
-  const empty = client({
+test("API detail maps 404 to undefined and propagates other failures", async () => {
+  const missing = client({
     source: "api",
-    fetcher: async () =>
-      Response.json({ items: [], total: 0, limit: 100, offset: 0 }),
+    fetcher: async () => new Response(null, { status: 404 }),
   });
-  assert.equal(await empty.getListing("missing"), undefined);
-  const failing = client({
+  assert.equal(await missing.getListing("missing"), undefined);
+  for (const status of [401, 403, 500, 503]) {
+    const failing = client({
+      source: "api",
+      fetcher: async () => new Response(null, { status }),
+    });
+    await assert.rejects(
+      failing.getListing("chair"),
+      new RegExp(`HTTP ${status}`),
+    );
+  }
+  const offline = client({
     source: "api",
-    fetcher: async () => new Response(null, { status: 503 }),
+    fetcher: async () => {
+      throw new Error("Connection refused");
+    },
   });
-  await assert.rejects(failing.getListing("chair"), /HTTP 503/);
+  await assert.rejects(offline.getListing("chair"), /Connection refused/);
+});
+
+test("API detail rejects malformed, mismatched, and unavailable listings", async () => {
+  const valid = demoListings[0];
+  for (const invalid of [
+    null,
+    {},
+    { ...valid, id: "wrong" },
+    { ...valid, publisher: null },
+    ...["hidden", "sold", "archived"].map((status) => ({ ...valid, status })),
+  ]) {
+    const service = client({
+      source: "api",
+      fetcher: async () => Response.json(invalid),
+    });
+    await assert.rejects(
+      service.getListing("chair"),
+      /invalid listing response/,
+    );
+  }
+  const invalidJson = client({
+    source: "api",
+    fetcher: async () => new Response("not JSON"),
+  });
+  await assert.rejects(invalidJson.getListing("chair"), SyntaxError);
 });
