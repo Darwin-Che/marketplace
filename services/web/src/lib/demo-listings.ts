@@ -77,4 +77,3 @@ export const demoListings: Listing[] = [
   },
   updated_at: listing.created_at,
 }));
-

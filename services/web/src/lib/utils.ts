@@ -9,7 +9,9 @@ export function formatTimeAgo(
   const end = typeof b === "string" ? Date.parse(b) : (b ?? Date.now());
 
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
-    throw new RangeError("Timestamps must be finite numbers or valid date strings");
+    throw new RangeError(
+      "Timestamps must be finite numbers or valid date strings",
+    );
   }
 
   const seconds = Math.abs(end - start) / 1000;

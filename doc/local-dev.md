@@ -24,6 +24,41 @@ docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait
 Node.js and Python do not need to be installed on your host to run the stack.
 The first build needs network access to download images and dependencies.
 
+## Formatting and unit tests
+
+The web tooling requires Node.js 24 or newer and npm on your host. Node 24 is
+also used by Docker and GitHub Actions. If you use nvm, run `nvm use` from
+`services/web` to select the version in `.nvmrc`.
+
+Install the locked dependencies once, and again after dependency changes:
+
+```sh
+npm --prefix services/web ci
+```
+
+From the repository root:
+
+```sh
+make format       # Apply Prettier formatting to the web app
+make format-check # Check formatting without changing files
+make test         # Run all web unit tests
+make format-test  # Format the web app, then run all unit tests
+make check        # Check formatting, lint, and run all unit tests
+```
+
+From `services/web`, the equivalent commands are `npm run format`,
+`npm run format:check`, `npm test`, `npm run format:test`, and `npm run check`.
+
+Unit tests use Node's built-in test runner. Add tests under `services/web/tests`
+with filenames ending in `.test.mjs`; nested directories are included. The tests
+can import erasable TypeScript modules directly using their `.ts` extension.
+React component tests involving JSX need additional runner configuration.
+
+Prettier formats supported files in `services/web`, excluding generated output,
+the dependency lockfile, and generated agent instructions. CI checks formatting
+without rewriting files. The Web CI workflow runs formatting checks, ESLint,
+and unit tests on pushes and pull requests; it can also be started manually.
+
 ## Service addresses
 
 | Service | Address |
