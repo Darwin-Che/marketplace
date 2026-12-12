@@ -2,18 +2,19 @@ services:
   web:
     build:
       target: development
-    environment:
-      NODE_ENV: development
     ports:
-      - "127.0.0.1:${NEXT_PORT:-3000}:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./services/web/src:/app/src
       - ./services/web/public:/app/public
 
   caddy:
     ports:
-      - "127.0.0.1:${HTTP_PORT:-8080}:80"
+      - "127.0.0.1:8080:80"
 
   postgres:
+    environment:
+      # Public development credential; remote deployments require a secret.
+      POSTGRES_PASSWORD: marketplace-local
     ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:5432:5432"

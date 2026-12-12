@@ -1,8 +1,14 @@
 local:
 	docker compose \
-      --env-file .env.local \
       -f compose.yaml \
       -f compose.local.yaml \
       up -d --build --wait
 
-.PHONY: local
+# Preserve named volumes, including local database data.
+delete:
+	docker compose \
+      -f compose.yaml \
+      -f compose.local.yaml \
+      down --remove-orphans
+
+.PHONY: local delete
