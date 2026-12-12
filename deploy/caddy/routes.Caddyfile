@@ -8,7 +8,7 @@ handle /healthz {
 }
 
 handle_path /api/* {
-	reverse_proxy hello:8000
+	reverse_proxy marketplace:8000
 }
 
 # Keep the /ops prefix because Dozzle uses it when generating asset URLs.

@@ -1,0 +1,1028 @@
+[
+  {
+    "id": "chair",
+    "publisher": {
+      "id": "chair-publisher",
+      "name": "Emma Wilson"
+    },
+    "title": "Reading chair",
+    "created_at": "2026-12-06T12:00:00Z",
+    "price": 85,
+    "cover_image": "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85",
+    "description": "Upholstered accent chair with wooden legs",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-06T12:00:00Z"
+  },
+  {
+    "id": "camera",
+    "publisher": {
+      "id": "camera-publisher",
+      "name": "Daniel Kim"
+    },
+    "title": "Film camera",
+    "created_at": "2026-12-06T12:00:00Z",
+    "price": 120,
+    "cover_image": "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85",
+    "description": "Black camera with a lens on a neutral background",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-06T12:00:00Z"
+  },
+  {
+    "id": "bicycle",
+    "publisher": {
+      "id": "bicycle-publisher",
+      "name": "Alex Morgan"
+    },
+    "title": "City bicycle",
+    "created_at": "2026-12-05T12:00:00Z",
+    "price": 160,
+    "cover_image": "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=640&q=85",
+    "description": "City bicycle leaning against a wall",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-05T12:00:00Z"
+  },
+  {
+    "id": "plant",
+    "publisher": {
+      "id": "plant-publisher",
+      "name": "Sophie Chen"
+    },
+    "title": "Monstera plant",
+    "created_at": "2026-12-05T12:00:00Z",
+    "price": 25,
+    "cover_image": "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85",
+    "description": "Lush green houseplant leaves",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-05T12:00:00Z"
+  },
+  {
+    "id": "headphones",
+    "publisher": {
+      "id": "headphones-publisher",
+      "name": "James Park"
+    },
+    "title": "Headphones",
+    "created_at": "2026-12-04T12:00:00Z",
+    "price": 45,
+    "cover_image": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=640&q=85",
+    "description": "Over-ear headphones against a yellow background",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-04T12:00:00Z"
+  },
+  {
+    "id": "books",
+    "publisher": {
+      "id": "books-publisher",
+      "name": "Olivia Davis"
+    },
+    "title": "Weekend reads",
+    "created_at": "2026-12-04T12:00:00Z",
+    "price": 0,
+    "cover_image": "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85",
+    "description": "A collection of books on a shelf",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-04T12:00:00Z"
+  },
+  {
+    "id": "accent-chair",
+    "publisher": {
+      "id": "chair-publisher",
+      "name": "Emma Wilson"
+    },
+    "title": "Blue accent chair",
+    "created_at": "2026-12-03T18:00:00Z",
+    "price": 70,
+    "cover_image": "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85",
+    "description": "Comfortable upholstered chair with a washable seat cover.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-03T18:00:00Z"
+  },
+  {
+    "id": "vintage-camera",
+    "publisher": {
+      "id": "camera-publisher",
+      "name": "Daniel Kim"
+    },
+    "title": "Vintage camera",
+    "created_at": "2026-12-03T10:00:00Z",
+    "price": 95,
+    "cover_image": "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85",
+    "description": "Vintage film camera with a working shutter and carrying strap.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-03T10:00:00Z"
+  },
+  {
+    "id": "commuter-bike",
+    "publisher": {
+      "id": "bicycle-publisher",
+      "name": "Alex Morgan"
+    },
+    "title": "Commuter bike",
+    "created_at": "2026-12-03T02:00:00Z",
+    "price": 140,
+    "cover_image": "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=640&q=85",
+    "description": "Reliable commuter bicycle with recently adjusted brakes.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 15
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-03T02:00:00Z"
+  },
+  {
+    "id": "large-monstera",
+    "publisher": {
+      "id": "plant-publisher",
+      "name": "Sophie Chen"
+    },
+    "title": "Large monstera",
+    "created_at": "2026-12-02T18:00:00Z",
+    "price": 40,
+    "cover_image": "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85",
+    "description": "Established monstera in a nursery pot; ready for a larger home.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 2,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 25
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-02T18:00:00Z"
+  },
+  {
+    "id": "wireless-headphones",
+    "publisher": {
+      "id": "headphones-publisher",
+      "name": "James Park"
+    },
+    "title": "Wireless headphones",
+    "created_at": "2026-12-02T10:00:00Z",
+    "price": 55,
+    "cover_image": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=640&q=85",
+    "description": "Wireless over-ear headphones with a charging cable.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-02T10:00:00Z"
+  },
+  {
+    "id": "paperback-bundle",
+    "publisher": {
+      "id": "books-publisher",
+      "name": "Olivia Davis"
+    },
+    "title": "Paperback bundle",
+    "created_at": "2026-12-02T02:00:00Z",
+    "price": 12,
+    "cover_image": "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85",
+    "description": "Six paperback novels in good reading condition.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-02T02:00:00Z"
+  },
+  {
+    "id": "lounge-chair",
+    "publisher": {
+      "id": "chair-publisher",
+      "name": "Emma Wilson"
+    },
+    "title": "Compact lounge chair",
+    "created_at": "2026-12-01T18:00:00Z",
+    "price": 65,
+    "cover_image": "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85",
+    "description": "Small lounge chair suitable for an apartment reading corner.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 15
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-01T18:00:00Z"
+  },
+  {
+    "id": "camera-starter-kit",
+    "publisher": {
+      "id": "camera-publisher",
+      "name": "Daniel Kim"
+    },
+    "title": "Camera starter kit",
+    "created_at": "2026-12-01T10:00:00Z",
+    "price": 155,
+    "cover_image": "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85",
+    "description": "Film camera with a lens, strap, and protective bag.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 25
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-01T10:00:00Z"
+  },
+  {
+    "id": "cruiser-bike",
+    "publisher": {
+      "id": "bicycle-publisher",
+      "name": "Alex Morgan"
+    },
+    "title": "Cruiser bike",
+    "created_at": "2026-12-01T02:00:00Z",
+    "price": 110,
+    "cover_image": "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=640&q=85",
+    "description": "Comfortable upright bicycle for relaxed neighborhood rides.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-12-01T02:00:00Z"
+  },
+  {
+    "id": "monstera-cutting",
+    "publisher": {
+      "id": "plant-publisher",
+      "name": "Sophie Chen"
+    },
+    "title": "Monstera cutting",
+    "created_at": "2026-11-30T18:00:00Z",
+    "price": 0,
+    "cover_image": "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85",
+    "description": "Rooted monstera cutting, free to someone who can collect it.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-30T18:00:00Z"
+  },
+  {
+    "id": "studio-headphones",
+    "publisher": {
+      "id": "headphones-publisher",
+      "name": "James Park"
+    },
+    "title": "Studio headphones",
+    "created_at": "2026-11-30T10:00:00Z",
+    "price": 80,
+    "cover_image": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=640&q=85",
+    "description": "Wired studio headphones with a detachable cable.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 15
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-30T10:00:00Z"
+  },
+  {
+    "id": "mystery-novels",
+    "publisher": {
+      "id": "books-publisher",
+      "name": "Olivia Davis"
+    },
+    "title": "Mystery novels",
+    "created_at": "2026-11-30T02:00:00Z",
+    "price": 18,
+    "cover_image": "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85",
+    "description": "Eight mystery novels, including several matching editions.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 25
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-30T02:00:00Z"
+  },
+  {
+    "id": "reading-armchair",
+    "publisher": {
+      "id": "chair-publisher",
+      "name": "Emma Wilson"
+    },
+    "title": "Reading armchair",
+    "created_at": "2026-11-29T18:00:00Z",
+    "price": 90,
+    "cover_image": "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85",
+    "description": "Padded armchair with wooden legs and a supportive back.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-29T18:00:00Z"
+  },
+  {
+    "id": "35mm-camera",
+    "publisher": {
+      "id": "camera-publisher",
+      "name": "Daniel Kim"
+    },
+    "title": "35mm film camera",
+    "created_at": "2026-11-29T10:00:00Z",
+    "price": 130,
+    "cover_image": "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85",
+    "description": "Manual 35mm camera; light meter and winding mechanism work.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-29T10:00:00Z"
+  },
+  {
+    "id": "urban-bicycle",
+    "publisher": {
+      "id": "bicycle-publisher",
+      "name": "Alex Morgan"
+    },
+    "title": "Urban bicycle",
+    "created_at": "2026-11-29T02:00:00Z",
+    "price": 175,
+    "cover_image": "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=640&q=85",
+    "description": "City bicycle with fenders and a rear rack.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 15
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-29T02:00:00Z"
+  },
+  {
+    "id": "indoor-plant-set",
+    "publisher": {
+      "id": "plant-publisher",
+      "name": "Sophie Chen"
+    },
+    "title": "Indoor plant set",
+    "created_at": "2026-11-28T18:00:00Z",
+    "price": 35,
+    "cover_image": "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85",
+    "description": "Two healthy young houseplants with simple care instructions.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 2,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 25
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-28T18:00:00Z"
+  },
+  {
+    "id": "travel-headphones",
+    "publisher": {
+      "id": "headphones-publisher",
+      "name": "James Park"
+    },
+    "title": "Travel headphones",
+    "created_at": "2026-11-28T10:00:00Z",
+    "price": 30,
+    "cover_image": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=640&q=85",
+    "description": "Foldable headphones with a padded travel case.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-28T10:00:00Z"
+  },
+  {
+    "id": "cookbook-collection",
+    "publisher": {
+      "id": "books-publisher",
+      "name": "Olivia Davis"
+    },
+    "title": "Cookbook collection",
+    "created_at": "2026-11-28T02:00:00Z",
+    "price": 22,
+    "cover_image": "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85",
+    "description": "Three cookbooks covering weeknight meals and baking.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-28T02:00:00Z"
+  },
+  {
+    "id": "chair-with-ottoman",
+    "publisher": {
+      "id": "chair-publisher",
+      "name": "Emma Wilson"
+    },
+    "title": "Chair with ottoman",
+    "created_at": "2026-11-27T18:00:00Z",
+    "price": 115,
+    "cover_image": "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85",
+    "description": "Upholstered chair and matching footrest; light wear.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 15
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-27T18:00:00Z"
+  },
+  {
+    "id": "camera-zoom-kit",
+    "publisher": {
+      "id": "camera-publisher",
+      "name": "Daniel Kim"
+    },
+    "title": "Camera with zoom lens",
+    "created_at": "2026-11-27T10:00:00Z",
+    "price": 190,
+    "cover_image": "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85",
+    "description": "Camera body and zoom lens with front and rear lens caps.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 25
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-27T10:00:00Z"
+  },
+  {
+    "id": "basket-bike",
+    "publisher": {
+      "id": "bicycle-publisher",
+      "name": "Alex Morgan"
+    },
+    "title": "Bicycle with basket",
+    "created_at": "2026-11-27T02:00:00Z",
+    "price": 125,
+    "cover_image": "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=640&q=85",
+    "description": "Everyday bicycle with a front basket and kickstand.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-27T02:00:00Z"
+  },
+  {
+    "id": "potted-monstera",
+    "publisher": {
+      "id": "plant-publisher",
+      "name": "Sophie Chen"
+    },
+    "title": "Potted monstera",
+    "created_at": "2026-11-26T18:00:00Z",
+    "price": 28,
+    "cover_image": "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85",
+    "description": "Healthy monstera in a decorative pot with a drainage tray.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 2,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-26T18:00:00Z"
+  },
+  {
+    "id": "on-ear-headphones",
+    "publisher": {
+      "id": "headphones-publisher",
+      "name": "James Park"
+    },
+    "title": "On-ear headphones",
+    "created_at": "2026-11-26T10:00:00Z",
+    "price": 20,
+    "cover_image": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=640&q=85",
+    "description": "Lightweight wired headphones with an adjustable headband.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 15
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-26T10:00:00Z"
+  },
+  {
+    "id": "study-books",
+    "publisher": {
+      "id": "books-publisher",
+      "name": "Olivia Davis"
+    },
+    "title": "Study books",
+    "created_at": "2026-11-26T02:00:00Z",
+    "price": 0,
+    "cover_image": "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85",
+    "description": "Used study guides with some notes; available as a free bundle.",
+    "status": "available",
+    "images": [
+      "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85"
+    ],
+    "quantity": 1,
+    "logistics": [
+      {
+        "method": "pickup",
+        "max_distance_km": null
+      },
+      {
+        "method": "dropoff",
+        "max_distance_km": 5
+      },
+      {
+        "method": "delivery",
+        "max_distance_km": 25
+      }
+    ],
+    "region": {
+      "id": "new-york-10001",
+      "label": "New York, NY, 10001",
+      "state_code": "NY",
+      "city": "New York",
+      "postal_code": 10001
+    },
+    "updated_at": "2026-11-26T02:00:00Z"
+  }
+]

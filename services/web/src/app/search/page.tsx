@@ -1,14 +1,17 @@
 import { Search } from "lucide-react";
 import { Suspense } from "react";
 import { ListingGrid } from "@/components/marketplace/listing-grid";
-import { demoListings } from "@/lib/demo-listings";
+import { createMockListingsClient } from "@/lib/listings/mock-client";
 
 type SearchParams = Promise<{ q?: string | string[] }>;
 
 async function SearchContent({ searchParams }: { searchParams: SearchParams }) {
   const { q } = await searchParams;
   const query = (Array.isArray(q) ? q[0] : q)?.trim() ?? "";
-  const matches = demoListings.filter((listing) =>
+  const { items } = await createMockListingsClient().getListings({
+    limit: 100,
+  });
+  const matches = items.filter((listing) =>
     `${listing.title} ${listing.description ?? ""}`
       .toLowerCase()
       .includes(query.toLowerCase()),

@@ -64,18 +64,18 @@ and unit tests on pushes and pull requests; it can also be started manually.
 | Service | Address |
 | --- | --- |
 | Application through Caddy | http://localhost:8080/ |
-| FastAPI example | http://localhost:8080/api/hello |
+| Marketplace API example | http://localhost:8080/api/hello |
 | FastAPI documentation | http://localhost:8080/api/docs |
 | Dozzle container status and logs | http://localhost:8080/ops/ |
 | Next.js directly | http://localhost:3000/ |
 | PostgreSQL | `127.0.0.1:5432` |
 
 Use port 8080 when testing the complete application. Caddy routes `/api/*` to
-FastAPI, `/ops/` to Dozzle, and other paths to Next.js. Direct access on port
-3000 bypasses Caddy and its API routing.
+the `marketplace` FastAPI service, `/ops/` to Dozzle, and other paths to Next.js.
+Direct access on port 3000 bypasses Caddy and its API routing.
 
 Next.js server-side requests can use `BACKEND_INTERNAL_URL`, fixed to
-`http://hello:8000` inside Docker. Browser requests should use `/api` through
+`http://marketplace:8000` inside Docker. Browser requests should use `/api` through
 Caddy.
 
 Check the gateway and backend:
@@ -89,6 +89,81 @@ The responses are `ok` and `{"message": "Hello, world!"}`, respectively.
 The gateway health endpoint checks Caddy; Compose separately checks the web,
 backend, database, and Dozzle services.
 
+## Listings API preview
+
+The backend currently serves 30 mock listings without accessing PostgreSQL:
+
+```sh
+curl --fail 'http://localhost:8080/api/listings?limit=2&offset=0'
+```
+
+The response contains `items` (matching the frontend `Listing` shape), `total`
+(the number of available listings before pagination), `limit`, and `offset`.
+Only available listings are returned, ordered by creation time descending and
+then ID descending. `limit` defaults to 20 and accepts 1–100; `offset` defaults
+to 0 and must be nonnegative. Invalid pagination returns HTTP 422. An offset
+beyond the results returns an empty `items` array with the same `total`.
+
+The FastAPI route is `/listings`; Caddy exposes it as `/api/listings`. See
+`/api/docs` for the response schema. Backend mock data lives in
+`services/marketplace/mock_listings.json`.
+
+### Next.js listings data source
+
+The home page reads the listings endpoint on the Next.js server and supports
+Previous/Next pagination. `src/lib/listings.ts` selects the source;
+`src/lib/listings-client.ts` selects either `listings/api-client.ts` or
+`listings/mock-client.ts`. Response validation lives in `listings/response.ts`;
+the contract and pagination rules live in `listings/shared.ts`. The six local
+fixtures live inside `listings/mock-client.ts`; the factory and server wrapper
+do not need mock data passed into them. The shared
+`ListingsClient` contract includes both
+`getListings(query)` and `getListing(id)`. Components use the same functions in
+either mode.
+
+API mode is the default. In Docker, Next.js calls
+`http://marketplace:8000/listings` directly. When running Next.js on your host,
+the default base URL is `http://localhost:8080/api`. Set `BACKEND_INTERNAL_URL`
+to change that base URL; include `/api` when connecting through Caddy.
+Requests are uncached, time out after five seconds, and validate the response.
+Failures show an error with a retry button; they do not switch to mock data.
+
+To use the six local Next.js fixtures without a backend:
+
+```sh
+# From services/web, with npm dependencies installed:
+LISTINGS_SOURCE=mock npm run dev
+```
+
+To switch the Docker development frontend:
+
+```sh
+LISTINGS_SOURCE=mock make force-recreate web
+LISTINGS_SOURCE=api make force-recreate web
+```
+
+These are server-side runtime settings, so no `NEXT_PUBLIC_` variables are
+needed. The local Compose override reads `LISTINGS_SOURCE` from your shell,
+defaulting to `api`. Remote deployments use `api` from the shared Compose file.
+An unsupported source value is a configuration error.
+
+The API client temporarily finds individual listings through paginated list
+requests until a detail endpoint exists. The mock client looks up the ID directly
+in its local fixtures. Keyword search remains
+on its existing local demo data; it does not filter just one backend page.
+
+To run the backend endpoint tests locally with Python 3.13 or newer:
+
+```sh
+cd services/marketplace
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+The tests run in process with FastAPI's HTTP test client and need neither
+Docker nor PostgreSQL.
+
 ## Configuration
 
 - `compose.yaml`: shared service configuration and fixed image versions.
@@ -96,9 +171,9 @@ backend, database, and Dozzle services.
   ports, and development database password.
 - `compose.remote.yaml`: VM settings; used only for remote deployment.
 
-The shared and local Compose files have no `${...}` substitutions. No `.env`
-or `.env.local` file is needed for local application settings. Edit the Compose
-files to change ports or other fixed settings.
+No `.env` or `.env.local` file is needed for the default local settings.
+`LISTINGS_SOURCE` is an optional shell override in `compose.local.yaml`.
+Edit the Compose files to change ports or other fixed settings.
 
 Local PostgreSQL credentials are:
 
@@ -126,20 +201,38 @@ the image. Rebuild after changing them:
 docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait web
 ```
 
-FastAPI source is also copied into its image, so rebuild after backend edits:
+The Marketplace API source in `services/marketplace` is also copied into its
+image, so rebuild after backend edits:
 
 ```sh
-docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait hello
+docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait marketplace
 ```
+
+When upgrading a local stack that still has the former `hello` backend, run:
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml \
+  up -d --build --force-recreate --remove-orphans --wait
+```
+
+This recreates the stack with the renamed backend and updated gateway route,
+removes the old backend container, and preserves named volumes.
 
 After editing `deploy/caddy/Caddyfile` or `deploy/caddy/routes.Caddyfile`,
 recreate Caddy so it mounts the current files. A reload alone can keep reading
 an old file mount:
 
 ```sh
-docker compose -f compose.yaml -f compose.local.yaml \
-  up -d --force-recreate --no-deps caddy
+make force-recreate caddy
 ```
+
+Use the same command for other services, for example `make force-recreate
+marketplace`. You can pass multiple service names: `make force-recreate
+marketplace caddy`. It rebuilds images as needed, force-recreates only the
+selected services, and waits for them to start or pass their health checks.
+Dependencies are not started or recreated; start the full stack with `make
+local` first. Named volumes are preserved. Valid services are `web`,
+`marketplace`, `caddy`, `dozzle`, and `postgres`.
 
 ## Status, logs, and database access
 
@@ -147,7 +240,7 @@ docker compose -f compose.yaml -f compose.local.yaml \
 # Container status
 docker compose -f compose.yaml -f compose.local.yaml ps
 
-# Follow Next.js logs; substitute hello, postgres, caddy, or dozzle as needed
+# Follow Next.js logs; substitute marketplace, postgres, caddy, or dozzle as needed
 docker compose -f compose.yaml -f compose.local.yaml logs -f --tail 100 web
 
 # Open PostgreSQL's command-line client

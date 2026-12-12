@@ -7,7 +7,7 @@ RUN useradd --create-home --uid 10001 app
 COPY --chmod=0644 requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir --requirement requirements.txt
 
-COPY --chown=app:app --chmod=0644 app.py ./app.py
+COPY --chown=app:app --chmod=0644 app.py listing_models.py mock_listings.json ./
 
 USER app
 

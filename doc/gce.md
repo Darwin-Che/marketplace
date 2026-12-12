@@ -15,7 +15,8 @@ and the internal backend URL are fixed in Compose.
 The remote stack currently contains:
 
 - a Next.js frontend at `/`
-- a FastAPI hello-world backend at `/api/hello`, with docs at `/api/docs`
+- the `marketplace` FastAPI backend serving `/api/*`, with a diagnostic endpoint
+  at `/api/hello` and docs at `/api/docs`
 - Caddy on public ports 80 and 443
 - Dozzle at `/ops/`, behind Caddy and password authentication
 - PostgreSQL on a private Docker network with a persistent local volume

@@ -2,10 +2,14 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { BackToListings } from "@/components/navigation/back-to-listings";
 import { RelativeTime } from "@/components/marketplace/relative-time";
-import { demoListings } from "@/lib/demo-listings";
+import { createMockListingsClient } from "@/lib/listings/mock-client";
+import { getListing } from "@/lib/listings";
 
-export function generateStaticParams() {
-  return demoListings.map(({ id }) => ({ id }));
+export async function generateStaticParams() {
+  const { items } = await createMockListingsClient().getListings({
+    limit: 100,
+  });
+  return items.map(({ id }) => ({ id }));
 }
 
 export default async function ListingPage({
@@ -14,7 +18,7 @@ export default async function ListingPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const listing = demoListings.find((item) => item.id === id);
+  const listing = await getListing(id);
   if (!listing) notFound();
 
   return (

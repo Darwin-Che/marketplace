@@ -5,7 +5,8 @@ services:
     build:
       context: ./services/web
     environment:
-      BACKEND_INTERNAL_URL: http://hello:8000
+      BACKEND_INTERNAL_URL: http://marketplace:8000
+      LISTINGS_SOURCE: api
     healthcheck:
       test:
         - CMD
@@ -21,9 +22,9 @@ services:
     networks:
       - edge
 
-  hello:
+  marketplace:
     build:
-      context: ./services/hello
+      context: ./services/marketplace
     environment:
       PORT: "8000"
       PYTHONUNBUFFERED: "1"
