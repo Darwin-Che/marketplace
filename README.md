@@ -2,6 +2,9 @@
 
 A marketplace monorepo with Next.js, FastAPI, PostgreSQL, Caddy, and Dozzle.
 
+The `marketplace` backend in `services/marketplace` serves all `/api/*`
+endpoints through Caddy. The Next.js frontend lives in `services/web`.
+
 ## Page URLs
 
 ```

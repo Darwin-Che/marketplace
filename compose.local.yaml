@@ -1,5 +1,7 @@
 services:
   web:
+    environment:
+      LISTINGS_SOURCE: ${LISTINGS_SOURCE:-api}
     build:
       target: development
     ports:

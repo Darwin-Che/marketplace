@@ -63,3 +63,10 @@ export type Listing = {
   created_at: string;
   updated_at: string;
 };
+
+export type ListingsResponse = {
+  items: Listing[];
+  total: number;
+  limit: number;
+  offset: number;
+};

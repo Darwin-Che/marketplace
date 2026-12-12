@@ -1,0 +1,67 @@
+import type { Listing, ListingsResponse } from "@/lib/api";
+import type { ListingsQuery } from "./shared.ts";
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isListing(value: unknown): value is Listing {
+  if (!record(value)) return false;
+  const strings = ["id", "title", "cover_image", "created_at", "updated_at"];
+  return (
+    strings.every((field) => typeof value[field] === "string") &&
+    Number.isFinite(Date.parse(value.created_at as string)) &&
+    Number.isFinite(Date.parse(value.updated_at as string)) &&
+    ["available", "hidden", "sold", "archived"].includes(
+      value.status as string,
+    ) &&
+    (value.description === null || typeof value.description === "string") &&
+    typeof value.price === "number" &&
+    Number.isFinite(value.price) &&
+    value.price >= 0 &&
+    Number.isSafeInteger(value.quantity) &&
+    (value.quantity as number) >= 1 &&
+    record(value.publisher) &&
+    typeof value.publisher.id === "string" &&
+    typeof value.publisher.name === "string" &&
+    Array.isArray(value.images) &&
+    value.images.every((url) => typeof url === "string") &&
+    record(value.region) &&
+    ["id", "label", "state_code", "city"].every(
+      (field) =>
+        typeof (value.region as Record<string, unknown>)[field] === "string",
+    ) &&
+    (value.region.postal_code === null ||
+      Number.isInteger(value.region.postal_code)) &&
+    Array.isArray(value.logistics) &&
+    value.logistics.every(
+      (entry) =>
+        record(entry) &&
+        ["pickup", "dropoff", "delivery"].includes(entry.method as string) &&
+        (entry.max_distance_km === null ||
+          (typeof entry.max_distance_km === "number" &&
+            Number.isFinite(entry.max_distance_km) &&
+            entry.max_distance_km > 0)),
+    )
+  );
+}
+
+export function parseListingsResponse(
+  data: unknown,
+  { limit, offset }: Required<ListingsQuery>,
+): ListingsResponse {
+  if (
+    !record(data) ||
+    !Array.isArray(data.items) ||
+    !data.items.every(isListing) ||
+    !Number.isSafeInteger(data.total) ||
+    (data.total as number) < 0 ||
+    data.limit !== limit ||
+    data.offset !== offset ||
+    data.items.length > limit ||
+    data.items.length > Math.max(0, (data.total as number) - offset)
+  ) {
+    throw new Error("Listings API returned an invalid response.");
+  }
+  return data as ListingsResponse;
+}

@@ -1,7 +1,7 @@
 import type { Listing } from "@/lib/api";
+import { normalizePagination, type ListingsClient } from "./shared.ts";
 
-// Presentation-only examples for the item-list demo.
-export const demoListings: Listing[] = [
+const mockListings: Listing[] = [
   {
     id: "chair",
     publisher: { id: "chair-publisher", name: "Emma Wilson" },
@@ -77,3 +77,32 @@ export const demoListings: Listing[] = [
   },
   updated_at: listing.created_at,
 }));
+
+export function createMockListingsClient(
+  listings: readonly Listing[] = mockListings,
+): ListingsClient {
+  return {
+    async getListing(id) {
+      const listing = listings.find(
+        (item) => item.id === id && item.status === "available",
+      );
+      return listing ? structuredClone(listing) : undefined;
+    },
+    async getListings(query = {}) {
+      const { limit, offset } = normalizePagination(query);
+      const available = listings
+        .filter((listing) => listing.status === "available")
+        .sort(
+          (a, b) =>
+            Date.parse(b.created_at) - Date.parse(a.created_at) ||
+            (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+        );
+      return structuredClone({
+        items: available.slice(offset, offset + limit),
+        total: available.length,
+        limit,
+        offset,
+      });
+    },
+  };
+}
