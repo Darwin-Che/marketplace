@@ -32,6 +32,20 @@ Stop the stack while preserving database data:
 make delete
 ```
 
+## Code checks
+
+With Node.js 24 or newer and npm installed:
+
+```sh
+npm --prefix services/web ci
+make format-test # Format the web app and run all unit tests
+make check       # Check formatting, lint, and run all unit tests
+```
+
+GitHub Actions runs the web checks on pushes and pull requests. See the
+[local development guide](doc/local-dev.md#formatting-and-unit-tests) for
+individual commands and test conventions.
+
 ## Guides
 
 - [Local development](doc/local-dev.md): configuration, hot reload, commands, and troubleshooting.

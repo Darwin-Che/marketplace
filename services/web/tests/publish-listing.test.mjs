@@ -9,7 +9,13 @@ function draft(overrides = {}) {
     description: "Good condition",
     price: "",
     quantity: "",
-    region: { id: "nyc", label: "New York, NY", city: "New York", state_code: "NY", postal_code: null },
+    region: {
+      id: "nyc",
+      label: "New York, NY",
+      city: "New York",
+      state_code: "NY",
+      postal_code: null,
+    },
     methods: ["pickup"],
     distances: { dropoff: "5", delivery: "25" },
     hidden: false,
@@ -23,10 +29,14 @@ for (let mask = 1; mask < 8; mask++) {
   test(`creates logistics for ${selected.join(" + ")}`, () => {
     const result = prepareListing(draft({ methods: selected }));
     assert.equal(result.errors, undefined);
-    assert.deepEqual(result.data.logistics, selected.map((method) => ({
-      method,
-      max_distance_km: method === "pickup" ? null : method === "dropoff" ? 5 : 25,
-    })));
+    assert.deepEqual(
+      result.data.logistics,
+      selected.map((method) => ({
+        method,
+        max_distance_km:
+          method === "pickup" ? null : method === "dropoff" ? 5 : 25,
+      })),
+    );
   });
 }
 
@@ -37,21 +47,32 @@ test("requires at least one logistics method", () => {
 for (const method of ["dropoff", "delivery"]) {
   for (const distance of ["", "0", "-1", "invalid", "Infinity"]) {
     test(`rejects ${method} distance ${JSON.stringify(distance)}`, () => {
-      const result = prepareListing(draft({
-        methods,
-        distances: { dropoff: "5", delivery: "25", [method]: distance },
-      }));
+      const result = prepareListing(
+        draft({
+          methods,
+          distances: { dropoff: "5", delivery: "25", [method]: distance },
+        }),
+      );
       assert.deepEqual(Object.keys(result.errors), [`${method}Distance`]);
     });
   }
 }
 
 test("ignores distances belonging to deselected methods", () => {
-  const result = prepareListing(draft({ distances: { dropoff: "invalid", delivery: "" } }));
-  assert.deepEqual(result.data.logistics, [{ method: "pickup", max_distance_km: null }]);
+  const result = prepareListing(
+    draft({ distances: { dropoff: "invalid", delivery: "" } }),
+  );
+  assert.deepEqual(result.data.logistics, [
+    { method: "pickup", max_distance_km: null },
+  ]);
 });
 
 test("reports both distance errors when both methods need correction", () => {
-  const result = prepareListing(draft({ methods, distances: { dropoff: "", delivery: "0" } }));
-  assert.deepEqual(Object.keys(result.errors), ["dropoffDistance", "deliveryDistance"]);
+  const result = prepareListing(
+    draft({ methods, distances: { dropoff: "", delivery: "0" } }),
+  );
+  assert.deepEqual(Object.keys(result.errors), [
+    "dropoffDistance",
+    "deliveryDistance",
+  ]);
 });
