@@ -131,7 +131,6 @@
   }
   html {
     @apply font-sans;
-    scroll-padding-top: 96px;
   }
   ::selection {
     background: #dce9df;

@@ -2,6 +2,18 @@
 
 A marketplace monorepo with Next.js, FastAPI, PostgreSQL, Caddy, and Dozzle.
 
+## Page URLs
+
+```
+/ -> Home / Discover Page
+/search?q=bike -> Search Page
+/listings/[id] -> Item Detail Page
+/my-listings -> My Listings Page
+/publish -> Publish New Item
+/listings/[id]/edit -> Edit a Listing
+/account -> Account and Settings
+```
+
 ## Quick start
 
 Install Docker with Compose and Make, then run from the repository root:
@@ -24,4 +36,3 @@ make delete
 
 - [Local development](doc/local-dev.md): configuration, hot reload, commands, and troubleshooting.
 - [GCE deployment](doc/gce.md): VM setup, secrets, HTTPS, deployment pipeline, and operations.
-

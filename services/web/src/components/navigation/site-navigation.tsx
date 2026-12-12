@@ -1,0 +1,98 @@
+"use client";
+
+import { Package, Search, UserRound } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Suspense } from "react";
+import { cn } from "@/lib/utils";
+
+const destinations = [
+  { href: "/search", label: "Search", icon: Search },
+  { href: "/my-listings", label: "My listings", icon: Package },
+  { href: "/account", label: "Account", icon: UserRound },
+];
+
+function NavigationItems({
+  mobile,
+  pathname,
+}: {
+  mobile: boolean;
+  pathname?: string;
+}) {
+  return (
+    <nav
+      aria-label={mobile ? "Mobile navigation" : "Main navigation"}
+      className={mobile ? "grid grid-cols-3" : "flex items-center gap-2"}
+    >
+      {!mobile && (
+        <form
+          action="/search"
+          role="search"
+          className="mx-1 flex h-11 min-w-[140px] flex-1 items-center rounded-lg border border-transparent bg-muted pl-3 focus-within:border-ring"
+        >
+          <input
+            type="search"
+            name="q"
+            aria-label="Search listings"
+            placeholder="Search listings"
+            className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          />
+          <button
+            type="submit"
+            aria-label="Submit search"
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <Search size={19} aria-hidden="true" />
+          </button>
+        </form>
+      )}
+      {destinations
+        .filter((item) => mobile || item.href !== "/search")
+        .map(({ href, label, icon: Icon }) => {
+          const active = pathname === href || pathname?.startsWith(`${href}/`);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                mobile
+                  ? "flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-[11px]"
+                  : "inline-flex min-h-11 shrink-0 items-center gap-1.5 px-3 text-sm",
+                active
+                  ? "bg-accent text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <Icon size={mobile ? 21 : 18} aria-hidden="true" />
+              <span>{label}</span>
+            </Link>
+          );
+        })}
+    </nav>
+  );
+}
+
+function ActiveNavigation({ mobile }: { mobile: boolean }) {
+  const pathname = usePathname();
+  return <NavigationItems mobile={mobile} pathname={pathname} />;
+}
+
+export function SiteNavigation({ mobile = false }: { mobile?: boolean }) {
+  return (
+    <Suspense fallback={<NavigationItems mobile={mobile} />}>
+      <ActiveNavigation mobile={mobile} />
+    </Suspense>
+  );
+}
+
+export function MobileNavigation() {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden">
+      <div className="mx-auto max-w-[700px] py-1">
+        <SiteNavigation mobile />
+      </div>
+    </div>
+  );
+}
