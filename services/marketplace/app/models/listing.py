@@ -20,11 +20,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from database import Base
-from listing_image_orm import ListingImage
-from listing_logistics_orm import ListingLogistics
-from region_orm import Region
-from user_orm import User
+from app.db.base import Base
+from app.models.listing_image import ListingImage
+from app.models.listing_logistics import ListingLogistics
+from app.models.region import Region
+from app.models.user import User
 
 
 class Listing(Base):

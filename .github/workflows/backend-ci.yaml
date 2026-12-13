@@ -17,18 +17,18 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v7
 
-      - name: Start backend development container
-        run: docker compose -f compose.yaml -f compose.local.yaml up -d --build --no-deps --wait marketplace
+      - name: Start backend and PostgreSQL
+        run: docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait marketplace postgres
 
       - name: Check formatting and lint
         run: make format-check-backend
 
-      - name: Run backend unit tests
-        run: make test-backend
+      - name: Run backend unit and PostgreSQL tests
+        run: RUN_DATABASE_TESTS=1 make test-backend
 
       - name: Show backend logs on failure
         if: failure()
-        run: docker compose -f compose.yaml -f compose.local.yaml logs --tail 100 marketplace
+        run: docker compose -f compose.yaml -f compose.local.yaml logs --tail 100 marketplace postgres
 
       - name: Stop backend container
         if: always()

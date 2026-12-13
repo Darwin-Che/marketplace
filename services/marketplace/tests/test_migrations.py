@@ -16,15 +16,15 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from database import create_database_engine, create_session_factory, database_url
-from listing_image_orm import ListingImage
-from listing_logistics_orm import ListingLogistics
-from listing_orm import Listing
-from region_orm import Region
-from user_orm import User
+from app.db.session import create_database_engine, create_session_factory, database_url
+from app.models.listing import Listing
+from app.models.listing_image import ListingImage
+from app.models.listing_logistics import ListingLogistics
+from app.models.region import Region
+from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0005_create_listing_logistics"
+HEAD = "0006_regions_unique_location"
 
 
 def run_command(connection, operation, *args):
@@ -53,6 +53,7 @@ class MigrationSQLTests(unittest.TestCase):
         self.assertIn("UNIQUE (username)", sql)
         self.assertIn("FOREIGN KEY(publisher_id) REFERENCES users (id)", sql)
         self.assertIn("CREATE TABLE regions", sql)
+        self.assertIn("UNIQUE NULLS NOT DISTINCT (state_code, city, postal_code)", sql)
         self.assertIn("postal_code TEXT", sql)
         self.assertIn("FOREIGN KEY(region_id) REFERENCES regions (id)", sql)
         self.assertIn("CREATE TABLE listing_images", sql)

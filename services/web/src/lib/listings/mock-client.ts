@@ -73,7 +73,7 @@ const mockListings: Listing[] = [
     label: "New York, NY, 10001",
     state_code: "NY",
     city: "New York",
-    postal_code: 10001,
+    postal_code: "10001",
   },
   updated_at: listing.created_at,
 }));

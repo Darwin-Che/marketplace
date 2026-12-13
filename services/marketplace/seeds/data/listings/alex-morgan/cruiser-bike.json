@@ -1,0 +1,28 @@
+{
+  "id": "97b96228-dfe4-4793-9da0-d59040dfe07a",
+  "publisher_id": "79bc93d0-d420-4fbb-bd23-1fdb3772d54e",
+  "title": "Cruiser bike",
+  "description": "Comfortable upright bicycle for relaxed neighborhood rides.",
+  "price": 110,
+  "quantity": 1,
+  "status": "available",
+  "region": {
+    "state_code": "MA",
+    "city": "Boston",
+    "postal_code": "02108"
+  },
+  "images": [
+    {
+      "url": "https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=640&q=85",
+      "position": 0
+    }
+  ],
+  "logistics": [
+    {
+      "method": "pickup",
+      "max_distance_km": null
+    }
+  ],
+  "created_at": "2026-12-07T20:00:00Z",
+  "updated_at": "2026-12-07T20:00:00Z"
+}

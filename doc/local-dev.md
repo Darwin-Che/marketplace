@@ -89,8 +89,8 @@ without rewriting files. The Web CI workflow runs formatting checks, ESLint,
 and unit tests on pushes and pull requests; it can also be started manually.
 Ruff formats and lints backend Python files, including migrations and tests,
 using `services/marketplace/pyproject.toml`. The Backend CI workflow runs the
-same backend formatting, lint, and unit-test Make targets inside a running
-backend development container.
+same backend formatting and lint checks, then runs unit and PostgreSQL
+integration tests against isolated schemas in a running development stack.
 
 ## Service addresses
 
@@ -122,9 +122,10 @@ The responses are `ok` and `{"message": "Hello, world!"}`, respectively.
 The gateway health endpoint checks Caddy; Compose separately checks the web,
 backend, database, and Dozzle services.
 
-## Listings API preview
+## Listings API
 
-The backend currently serves 30 mock listings without accessing PostgreSQL:
+The backend reads listings and their related data from PostgreSQL. After
+`make db-seed`, the local database contains 36 demo listings:
 
 ```sh
 curl --fail 'http://localhost:8080/api/listings?limit=2&offset=0'
@@ -140,17 +141,24 @@ beyond the results returns an empty `items` array with the same `total`.
 Fetch an individual listing by ID:
 
 ```sh
-curl --fail 'http://localhost:8080/api/listings/chair'
+curl --fail 'http://localhost:8080/api/listings/f1b817f1-40dc-4f6e-b2e6-a9ab6ed8d0f9'
 ```
 
 `GET /api/listings/{id}` returns a single `Listing` object for an available
 item. Missing, hidden, sold, and archived items all return HTTP 404 with
-`{"detail": "Listing not found"}`. This endpoint uses the same backend mock
-data as the list endpoint and does not access PostgreSQL.
+`{"detail": "Listing not found"}`. Malformed UUIDs also return 404. Both
+endpoints read the current database state on every request.
 
 The FastAPI route is `/listings`; Caddy exposes it as `/api/listings`. See
-`/api/docs` for the response schema. Backend mock data lives in
-`services/marketplace/mock_listings.json`.
+`/api/docs` for the response schema. Query and mapping logic lives in
+`services/marketplace/app/repositories/listings.py`. Publisher `name` comes from the
+user's `username`; UUIDs are serialized as strings, prices as JSON numbers,
+and postal codes as strings (for example `"02108"`) or null. Images are ordered
+by position; the first image supplies the cover. Listings without images
+return an empty cover string and display a “No image” placeholder in Next.js.
+Database failures return HTTP 503 with `{"detail": "Database unavailable"}`;
+there is no backend mock fallback. The legacy `mock_listings.json` is no longer
+read by the API or included in the backend image.
 
 ### Next.js listings data source
 
@@ -212,11 +220,39 @@ backend container. The default unit suite does not connect to PostgreSQL.
 
 ## Configuration
 
+### Backend package layout
+
+The backend service root contains application code, database migrations,
+explicit seed commands, and tests:
+
+```text
+services/marketplace/
+├── app/
+│   ├── main.py                 # FastAPI assembly and lifespan
+│   ├── api/
+│   │   ├── dependencies.py     # Request database session and error handling
+│   │   └── routes/             # Listings and diagnostic endpoints
+│   ├── db/                     # Declarative base, sessions, connection CLI
+│   ├── models/                 # SQLAlchemy ORM models
+│   ├── schemas/                # Pydantic API response schemas
+│   └── repositories/           # Database queries and response mapping
+├── migrations/                # Alembic revisions
+├── seeds/                     # Import programs and bundled fixture data
+└── tests/                     # Unit and PostgreSQL integration tests
+```
+
+Uvicorn starts `app.main:app`. `app.models` registers all ORM models for
+Alembic; model declarations do not connect to the database or create tables.
+The connection check runs with `python -m app.db`. Existing Make targets and
+`python -m seeds.regions`, `python -m seeds.users`, and
+`python -m seeds.listings` retain their command names.
+
 ### PostgreSQL connection setup
 
 The backend has SQLAlchemy ORM connection and session factories in
-`services/marketplace/database.py`, using Psycopg's async driver. This step
-adds connectivity only; listing endpoints continue to serve mock data.
+`services/marketplace/app/db/session.py`, using Psycopg's async driver. FastAPI
+creates a shared engine and session factory during lifespan startup, opens
+a session per listing request, and disposes the engine at shutdown.
 
 Compose supplies `PGHOST=postgres`, `PGPORT=5432`, `PGDATABASE=marketplace`,
 and `PGUSER=marketplace`. The local override supplies the public development
@@ -234,7 +270,9 @@ With PostgreSQL already running, this executes `SELECT 1` through an async ORM
 session and prints `PostgreSQL connection OK (SELECT 1 = 1).` It closes the
 session and disposes the connection pool afterward. The command creates no
 tables and does not seed data. Database configuration is read when the engine
-is created, so the current mock endpoint tests still run without PostgreSQL.
+is created. Default route unit tests replace the database session and query
+functions; opt-in PostgreSQL tests exercise real queries and seeded relations.
+`/healthz` remains a liveness check and does not query PostgreSQL.
 
 `PGPORT`, `PGDATABASE`, and `PGUSER` default to the values above. `PGPASSWORD`
 must be supplied explicitly. SQLAlchemy constructs the connection URL from
@@ -242,7 +280,7 @@ these settings so passwords containing reserved URL characters work correctly.
 
 ### Core listing ORM model
 
-`services/marketplace/listing_orm.py` defines the core SQLAlchemy `Listing`
+`services/marketplace/app/models/listing.py` defines the core SQLAlchemy `Listing`
 model for the `listings` table. It uses UUID IDs, a 30-character title,
 an optional description, exact `NUMERIC(12,2)` pricing, quantity, status,
 publisher and region IDs, and timezone-aware timestamps. Named check
@@ -256,11 +294,12 @@ with a `region` ORM relationship. Its `images` relationship loads image rows in
 position order. Its `logistics` relationship holds the methods offered by the
 listing, ordered by method name.
 This model definition does not create tables or change the API's Pydantic
-schemas. The endpoints still return their existing mock data, including mock IDs.
+schemas. Public responses are mapped explicitly from ORM rows, rather than
+exposing the ORM models directly.
 
 ### Users and UUID identifiers
 
-`services/marketplace/user_orm.py` defines `users` with `id`, a required unique
+`services/marketplace/app/models/user.py` defines `users` with `id`, a required unique
 `username`, `created_at`, and `updated_at`. A user can publish multiple listings.
 Deleting a user referenced by a listing is rejected by the foreign key.
 All application tables use timezone-aware timestamps; SQLAlchemy updates
@@ -273,20 +312,121 @@ references must be supplied explicitly rather than generated independently.
 
 ### Regions
 
-`services/marketplace/region_orm.py` defines `regions` with a UUIDv4 `id`,
+`services/marketplace/app/models/region.py` defines `regions` with a UUIDv4 `id`,
 required `city` and `state_code`, optional `postal_code`, and `created_at` and
 `updated_at` timestamps. Postal codes are stored as text to preserve leading
 zeros. The ORM's `label` property derives a display label such as
 `Boston, MA, 02108`; the label is not stored separately.
 
 Multiple listings can share a region. A listing must reference an existing
-region, and deleting a referenced region is rejected. The mock API contract
-continues to use its existing numeric postal codes until its database response
-mapping is implemented.
+region, and deleting a referenced region is rejected. Postal codes remain
+strings through the API and Next.js, preserving leading zeros.
+
+### Seed US regions
+
+The Python package at `services/marketplace/seeds` and its GeoNames
+`data/US.txt` snapshot are copied into the marketplace image. The seed is an
+explicit command, separate from migrations and application startup.
+
+With the local stack running, build the image, apply migrations, then seed:
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml build marketplace
+make db-migrate
+make db-seed-region
+```
+
+`db-seed-region` starts a one-off container from the marketplace service image,
+runs `python -m seeds.regions`, and removes the container when it exits. It
+reuses Compose's database environment and network; it does not execute the
+seed in the running API container or start dependencies.
+
+To validate and count the bundled data without connecting to PostgreSQL:
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml run --rm --no-deps -T \
+  marketplace python -m seeds.regions --dry-run
+```
+
+The optional `--source /path/to/US.txt` argument selects another GeoNames file
+inside the container. The default path is relative to the Python module,
+rather than the current working directory. Remote runs use the same module
+with the remote Compose override and environment file.
+
+The importer validates all records before writing, preserves five-digit ZIP
+strings, deduplicates city/state/ZIP combinations, and derives one city/state
+row with `postal_code = NULL`. Missing-state records are skipped and counted;
+other invalid records fail with a line number. Dataset provenance, checksum,
+and GeoNames attribution are documented in
+[`seeds/data/README.md`](../services/marketplace/seeds/data/README.md).
+
+Inserts are batched within a single transaction. Revision
+`0006_regions_unique_location` adds a unique constraint on state, city, and
+postal code with `NULLS NOT DISTINCT`, so city-only rows are also unique.
+Reruns insert only missing keys and preserve existing UUIDs and timestamps.
+The importer reports inserted and existing counts; it does not delete or
+rename existing regions when the source snapshot changes.
+
+### Seed demo users and listings
+
+The six user JSON fixtures live in `seeds/data/users`. The 36 listing fixtures
+live in sender folders under `seeds/data/listings`. Their UUIDv4 IDs are
+stable fixture identities; do not regenerate IDs when editing content.
+
+After building the marketplace image and applying migrations, import all
+fixtures in dependency order:
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml build marketplace
+make db-migrate
+make db-seed
+```
+
+`db-seed` runs regions, users, and listings sequentially, including under
+`make -j`. You can also run each step separately:
+
+```sh
+make db-seed-region
+make db-seed-users
+make db-seed-listings
+```
+
+Each command runs a Python module in a one-off marketplace container and
+removes the container afterward. PostgreSQL must already be running. Seeds
+are explicit commands and are not invoked by remote deployment or API startup.
+
+For the VM database, use `make db-seed-remote` on the VM as described in the
+[remote seeding instructions](gce.md#seed-the-remote-database).
+
+`python -m seeds.users` and `python -m seeds.listings` accept `--source` for a
+single JSON file or directory. Directories are searched recursively. Use
+`--dry-run` to validate files without connecting to PostgreSQL:
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml run --rm --no-deps -T \
+  marketplace python -m seeds.users --dry-run
+docker compose -f compose.yaml -f compose.local.yaml run --rm --no-deps -T \
+  marketplace python -m seeds.listings --dry-run
+```
+
+Each importer validates its complete input before writing, then uses one
+transaction. Listings require existing publisher UUIDs and region keys
+matching city, state, and postal code (including null for city-only regions).
+Missing references fail with the source filename; dry runs validate file
+contents only, with database references checked during import.
+
+Reruns report inserted, updated, and unchanged counts. Existing users are
+matched by ID; conflicting usernames owned by another ID fail rather than
+reassign identities. Listing fields and explicit timestamps are updated to
+match their fixture. Images are matched by position and logistics by method,
+preserving existing child IDs for retained keys. Child rows omitted from an
+imported listing are removed. Unchanged rows retain their timestamps. Users
+and listings absent from the input are left in place. Listing endpoints read
+these rows directly; seed changes are visible on the next API request.
 
 ### Listing images
 
-`services/marketplace/listing_image_orm.py` defines `listing_images` with a
+`services/marketplace/app/models/listing_image.py` defines `listing_images` with a
 UUIDv4 `id`, required `listing_id`, `url`, and integer `position`, plus
 `created_at` and `updated_at`. Positions start at zero and must be nonnegative
 and unique within each listing. Gaps in positions are allowed.
@@ -299,11 +439,11 @@ example with SQLAlchemy's `selectinload(Listing.images)`.
 Deleting a listing deletes its image rows through the database foreign key's
 `ON DELETE CASCADE`. Removing an image from the ORM collection also deletes
 that row. These operations remove stored URLs; they do not delete externally
-hosted files. Listing endpoints continue to use their existing mock images.
+hosted files. Listing endpoints serialize the ordered image rows as URL arrays.
 
 ### Listing logistics
 
-`services/marketplace/listing_logistics_orm.py` defines `listing_logistics`
+`services/marketplace/app/models/listing_logistics.py` defines `listing_logistics`
 with a UUIDv4 `id`, required `listing_id` and `method`, optional floating-point
 `max_distance_km`, and `created_at` and `updated_at` timestamps.
 
@@ -317,7 +457,7 @@ distance in kilometers. Zero, negative, infinite, and NaN distances are rejected
 deletes that row. Deleting a listing also deletes its logistics rows through
 the database foreign key's `ON DELETE CASCADE`. Existing listings can have no
 logistics rows; this migration does not choose methods for them. Listing
-endpoints continue to use their existing mock logistics.
+endpoints serialize the stored methods and distances.
 
 ### Database migrations
 
@@ -329,7 +469,7 @@ records the applied revision in `alembic_version`.
 
 Revision `0002_users_uuid_ids` adds users, converts the three listing ID columns
 from text to UUID, gives listing IDs a UUIDv4 default, and adds the publisher
-foreign key. The application database is currently empty. Existing rows with
+foreign key. Existing rows with
 legacy text IDs or publishers without matching users need a separate data
 migration before this revision can succeed; it does not invent users or replace
 existing IDs. A failed upgrade rolls back its schema changes.
@@ -346,6 +486,11 @@ Revision `0005_create_listing_logistics` adds logistics methods, a listing
 foreign key, uniqueness per listing and method, and method/distance checks.
 It inserts no data and preserves existing listings and their images.
 
+Revision `0006_regions_unique_location` makes city/state/ZIP combinations
+unique, treating null postal codes as equal for city-only rows. If an older
+database has duplicate region keys, resolve those duplicates and their listing
+references before applying this constraint; the migration does not delete data.
+
 With the local database running, rebuild the backend to include migration
 files and apply pending migrations:
 
@@ -357,8 +502,8 @@ make db-current
 
 `db-migrate` runs `alembic upgrade head`. Repeating it at the current revision
 has no effect. `db-current` displays the applied revision. Migrations run
-explicitly; starting the API does not change the schema. Listing endpoints
-still serve mock data, and this migration inserts no listing rows.
+explicitly; starting the API does not change the schema. Migrations insert no
+listing rows; the explicit seed commands provide demo data.
 
 To review migration SQL from the existing container without applying it:
 
@@ -370,6 +515,7 @@ docker compose -f compose.yaml -f compose.local.yaml \
 For a future model change, use `alembic revision --autogenerate -m 'description'`
 inside the backend container and review the generated migration before applying
 it. The local source mount makes the generated file available on the host.
+Downgrading `0006` removes the region uniqueness constraint, preserving regions.
 Downgrading `0005` drops logistics rows and their data, preserving listings.
 Downgrading `0004` drops listing images and their data, preserving listings.
 Downgrading `0003` removes the region foreign key and drops regions and their
@@ -428,7 +574,8 @@ docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait web
 ```
 
 The Marketplace API source is bind-mounted in local development. Restart the
-backend after source or mock-data edits so Python reloads the changed modules:
+backend after Python source edits so it reloads the changed modules. Database
+and seed imports are visible on subsequent requests without a restart:
 
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml restart marketplace

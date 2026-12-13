@@ -140,6 +140,24 @@ test("API source validates the envelope and nested listing fields", async () => 
     { ...valid, limit: 100 },
     { ...valid, items: [{ ...valid.items[0], publisher: null }] },
     { ...valid, items: [{ ...valid.items[0], created_at: "bad date" }] },
+    {
+      ...valid,
+      items: [
+        {
+          ...valid.items[0],
+          region: { ...valid.items[0].region, postal_code: 2108 },
+        },
+      ],
+    },
+    {
+      ...valid,
+      items: [
+        {
+          ...valid.items[0],
+          region: { ...valid.items[0].region, postal_code: "2108" },
+        },
+      ],
+    },
     { ...valid, total: 1 },
   ]) {
     await assert.rejects(
@@ -157,6 +175,18 @@ test("API source validates the envelope and nested listing fields", async () => 
     }).getListings(),
     SyntaxError,
   );
+});
+
+test("API source preserves leading-zero postal codes and city-only regions", async () => {
+  for (const postal_code of ["02108", null]) {
+    const valid = await client().getListings({ limit: 1 });
+    valid.items[0].region.postal_code = postal_code;
+    const result = await client({
+      source: "api",
+      fetcher: async () => Response.json(valid),
+    }).getListings({ limit: 1 });
+    assert.equal(result.items[0].region.postal_code, postal_code);
+  }
 });
 
 test("unknown source names fail instead of silently selecting a provider", () => {

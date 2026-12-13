@@ -26,14 +26,20 @@ export default async function ListingPage({
       <BackToListings />
       <article className="grid gap-7 lg:grid-cols-2 lg:gap-12">
         <div className="relative aspect-square overflow-hidden rounded-2xl bg-secondary">
-          <Image
-            src={listing.cover_image}
-            alt={listing.title}
-            fill
-            sizes="(min-width: 1024px) 540px, 100vw"
-            unoptimized
-            className="object-cover"
-          />
+          {listing.cover_image ? (
+            <Image
+              src={listing.cover_image}
+              alt={listing.title}
+              fill
+              sizes="(min-width: 1024px) 540px, 100vw"
+              unoptimized
+              className="object-cover"
+            />
+          ) : (
+            <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">
+              No image
+            </span>
+          )}
         </div>
         <div className="py-2">
           <h1 className="text-3xl font-bold tracking-tight">{listing.title}</h1>

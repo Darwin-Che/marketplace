@@ -16,10 +16,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from database import Base
+from app.db.base import Base
 
 if TYPE_CHECKING:
-    from listing_orm import Listing
+    from app.models.listing import Listing
 
 
 class ListingLogistics(Base):

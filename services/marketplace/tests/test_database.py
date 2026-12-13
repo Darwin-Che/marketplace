@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from sqlalchemy.engine import make_url
 
-from database import database_url
+from app.db.session import database_url
 
 
 class DatabaseConfigurationTests(unittest.TestCase):

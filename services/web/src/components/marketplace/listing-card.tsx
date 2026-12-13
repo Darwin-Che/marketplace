@@ -17,14 +17,20 @@ export function ListingCard({ listing }: { listing: Listing }) {
       className="relative grid min-w-0 grid-cols-[88px_minmax(0,1fr)] items-start gap-3 rounded-xl border border-border bg-card p-3 shadow-[0_2px_8px_#20252204] transition-colors hover:border-ring/50 sm:grid-cols-[112px_minmax(0,1fr)] sm:gap-4 sm:p-4"
     >
       <div className="relative aspect-square overflow-hidden rounded-lg bg-secondary">
-        <Image
-          src={listing.cover_image}
-          alt={listing.title}
-          fill
-          sizes="(min-width: 640px) 112px, 88px"
-          unoptimized
-          className="object-cover"
-        />
+        {listing.cover_image ? (
+          <Image
+            src={listing.cover_image}
+            alt={listing.title}
+            fill
+            sizes="(min-width: 640px) 112px, 88px"
+            unoptimized
+            className="object-cover"
+          />
+        ) : (
+          <span className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
+            No image
+          </span>
+        )}
       </div>
       <div className="min-w-0 py-1 sm:py-2">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 sm:gap-x-6">

@@ -1,20 +1,14 @@
-"""PostgreSQL connection setup. Run `python -m database` to check connectivity."""
+"""PostgreSQL connection settings and async session factories."""
 
-import asyncio
 import os
 
-from sqlalchemy import URL, select
+from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
-
-
-class Base(DeclarativeBase):
-    """Base for ORM models; declaring models does not create database tables."""
 
 
 def database_url() -> URL:
@@ -51,21 +45,3 @@ def create_database_engine() -> AsyncEngine:
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(engine, expire_on_commit=False)
-
-
-async def check_connection() -> int:
-    engine = create_database_engine()
-    try:
-        sessions = create_session_factory(engine)
-        async with sessions() as session:
-            result = await session.scalar(select(1))
-            if result != 1:
-                raise RuntimeError("Unexpected PostgreSQL connection check result.")
-            return result
-    finally:
-        await engine.dispose()
-
-
-if __name__ == "__main__":
-    asyncio.run(check_connection())
-    print("PostgreSQL connection OK (SELECT 1 = 1).")

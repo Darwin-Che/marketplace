@@ -1,0 +1,28 @@
+{
+  "id": "50ce8d06-611e-43ef-a6a4-cac9985d76f7",
+  "publisher_id": "82fcb6d3-5f34-4e18-873a-632e7f7a9036",
+  "title": "Weekend reads",
+  "description": "A collection of books on a shelf",
+  "price": 0,
+  "quantity": 1,
+  "status": "available",
+  "region": {
+    "state_code": "TX",
+    "city": "Austin",
+    "postal_code": "78701"
+  },
+  "images": [
+    {
+      "url": "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85",
+      "position": 0
+    }
+  ],
+  "logistics": [
+    {
+      "method": "pickup",
+      "max_distance_km": null
+    }
+  ],
+  "created_at": "2026-12-10T20:00:00Z",
+  "updated_at": "2026-12-10T20:00:00Z"
+}

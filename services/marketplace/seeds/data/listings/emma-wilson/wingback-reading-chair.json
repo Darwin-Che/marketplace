@@ -1,0 +1,36 @@
+{
+  "id": "06a2e633-eaf0-4236-803a-5c92803a6052",
+  "publisher_id": "c05ece31-5674-411a-9463-1be3ad32568f",
+  "title": "Wingback reading chair",
+  "description": "A wingback chair with a supportive back, clean upholstery, and wooden legs. Available after a room rearrangement.",
+  "price": 105,
+  "quantity": 1,
+  "status": "available",
+  "region": {
+    "state_code": "NY",
+    "city": "New York",
+    "postal_code": null
+  },
+  "images": [
+    {
+      "url": "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85",
+      "position": 0
+    }
+  ],
+  "logistics": [
+    {
+      "method": "pickup",
+      "max_distance_km": null
+    },
+    {
+      "method": "dropoff",
+      "max_distance_km": 5
+    },
+    {
+      "method": "delivery",
+      "max_distance_km": 20
+    }
+  ],
+  "created_at": "2026-12-02T12:00:00Z",
+  "updated_at": "2026-12-02T12:00:00Z"
+}

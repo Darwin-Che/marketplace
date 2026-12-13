@@ -1,0 +1,28 @@
+{
+  "id": "68ae0b0c-f5c4-452b-9a77-1e7cfd483ce6",
+  "publisher_id": "c05ece31-5674-411a-9463-1be3ad32568f",
+  "title": "Reading armchair",
+  "description": "Padded armchair with wooden legs and a supportive back.",
+  "price": 90,
+  "quantity": 1,
+  "status": "available",
+  "region": {
+    "state_code": "NY",
+    "city": "New York",
+    "postal_code": "10001"
+  },
+  "images": [
+    {
+      "url": "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85",
+      "position": 0
+    }
+  ],
+  "logistics": [
+    {
+      "method": "pickup",
+      "max_distance_km": null
+    }
+  ],
+  "created_at": "2026-12-06T12:00:00Z",
+  "updated_at": "2026-12-06T12:00:00Z"
+}

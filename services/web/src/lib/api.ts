@@ -16,7 +16,7 @@ export type Logistics = {
  * label: "New York, NY, 10001"
  * state_code: "NY"
  * city: "New York"
- * postal_code: 10001
+ * postal_code: "10001"
  * Here postal_code can be null.
  */
 export type region = {
@@ -24,7 +24,7 @@ export type region = {
   label: string;
   state_code: string;
   city: string;
-  postal_code: number | null;
+  postal_code: string | null;
 };
 
 /**
@@ -44,7 +44,7 @@ export type ListingStatus = "available" | "hidden" | "sold" | "archived";
  * price: 100.20
  * quantity: 1
  * logistics: [{ method: "pickup", max_distance_km: null }, { method: "delivery", max_distance_km: 10 }]
- * region: { id: "1", label: "New York, NY, 10001", state_code: "NY", city: "New York", postal_code: 10001 }
+ * region: { id: "1", label: "New York, NY, 10001", state_code: "NY", city: "New York", postal_code: "10001" }
  * created_at: "2026-12-01T12:00:00Z"
  * updated_at: "2026-12-02T12:00:00Z"
  */

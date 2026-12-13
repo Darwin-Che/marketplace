@@ -14,8 +14,10 @@ and the internal backend URL are fixed in Compose.
 
 The backend receives PostgreSQL connection settings from Compose. Its
 `PGPASSWORD` reuses `POSTGRES_PASSWORD` from the remote environment file;
-no additional secret is required. Listings currently remain backed by mock
-data. Connection verification uses `python -m database` inside the backend.
+no additional secret is required. Listing endpoints read PostgreSQL directly.
+An unseeded database returns an empty listing page. Demo seeds remain explicit
+one-off commands and are not run by deployment. Connection verification uses
+`python -m app.db` inside the backend.
 
 The remote stack currently contains:
 
@@ -212,6 +214,7 @@ sudo apt-get install -y \
   ca-certificates \
   curl \
   git \
+  make \
   openssh-client \
   openssl \
   util-linux
@@ -549,6 +552,34 @@ The next reconciliation therefore restores the VM to `main`. This environment
 is intentionally disposable and may be chaotic during the day.
 
 ## Routine operations
+
+### Seed the remote database
+
+After a successful deployment has built the backend image and applied migrations,
+run this on the VM:
+
+```sh
+cd /opt/marketplace/repository
+sudo -u marketplace make db-seed-remote
+```
+
+This imports regions, demo users, and demo listings in order, including with
+`make -j`. Each step runs in a disposable container using the remote Compose
+configuration and `/etc/marketplace/remote.env`. PostgreSQL must already be
+running. The command reuses the built backend image and disables image pulls,
+matching the deployment's migration command; deploy fixture changes before
+running it.
+
+Individual steps are available as `db-seed-region-remote`, `db-seed-users-remote`,
+and `db-seed-listings-remote`. To use a different environment file, pass
+`REMOTE_ENV_FILE=/path/to/remote.env` to Make.
+
+Reruns insert missing regions and import users and listings by their fixture IDs.
+Existing demo users and listings are updated to match the fixtures, including
+listing images and logistics. Rows absent from the fixtures are left in place.
+Each step uses its own transaction; if a later step fails, earlier steps remain
+committed and the command can be rerun after fixing the failure. Seeds remain
+explicit and are not run by deployment or application startup.
 
 ### View the merged remote Compose configuration
 

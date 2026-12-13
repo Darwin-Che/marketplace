@@ -17,7 +17,7 @@ export const mockRegions: RegionOption[] = [
     state_name: "New York",
     state_code: "NY",
     city: "New York",
-    postal_code: 10001,
+    postal_code: "10001",
     label: "New York, New York, 10001",
   },
   {
@@ -25,7 +25,7 @@ export const mockRegions: RegionOption[] = [
     state_name: "New York",
     state_code: "NY",
     city: "New York",
-    postal_code: 10002,
+    postal_code: "10002",
     label: "New York, New York, 10002",
   },
   {
@@ -33,7 +33,7 @@ export const mockRegions: RegionOption[] = [
     state_name: "New York",
     state_code: "NY",
     city: "Albany",
-    postal_code: 12207,
+    postal_code: "12207",
     label: "New York, Albany, 12207",
   },
   {
@@ -41,7 +41,7 @@ export const mockRegions: RegionOption[] = [
     state_name: "California",
     state_code: "CA",
     city: "San Francisco",
-    postal_code: 94103,
+    postal_code: "94103",
     label: "California, San Francisco, 94103",
   },
   {
@@ -49,7 +49,7 @@ export const mockRegions: RegionOption[] = [
     state_name: "California",
     state_code: "CA",
     city: "Los Angeles",
-    postal_code: 90012,
+    postal_code: "90012",
     label: "California, Los Angeles, 90012",
   },
   {
@@ -57,7 +57,7 @@ export const mockRegions: RegionOption[] = [
     state_name: "California",
     state_code: "CA",
     city: "San Diego",
-    postal_code: 92101,
+    postal_code: "92101",
     label: "California, San Diego, 92101",
   },
   {
@@ -65,7 +65,7 @@ export const mockRegions: RegionOption[] = [
     state_name: "Massachusetts",
     state_code: "MA",
     city: "Boston",
-    postal_code: 2108,
+    postal_code: "02108",
     label: "Massachusetts, Boston, 02108",
   },
   {
@@ -73,7 +73,7 @@ export const mockRegions: RegionOption[] = [
     state_name: "Massachusetts",
     state_code: "MA",
     city: "Cambridge",
-    postal_code: 2139,
+    postal_code: "02139",
     label: "Massachusetts, Cambridge, 02139",
   },
   {
@@ -81,7 +81,7 @@ export const mockRegions: RegionOption[] = [
     state_name: "Washington",
     state_code: "WA",
     city: "Seattle",
-    postal_code: 98101,
+    postal_code: "98101",
     label: "Washington, Seattle, 98101",
   },
   {
@@ -89,7 +89,7 @@ export const mockRegions: RegionOption[] = [
     state_name: "Illinois",
     state_code: "IL",
     city: "Chicago",
-    postal_code: 60601,
+    postal_code: "60601",
     label: "Illinois, Chicago, 60601",
   },
   {
@@ -97,7 +97,7 @@ export const mockRegions: RegionOption[] = [
     state_name: "Texas",
     state_code: "TX",
     city: "Austin",
-    postal_code: 78701,
+    postal_code: "78701",
     label: "Texas, Austin, 78701",
   },
 ];
@@ -112,9 +112,7 @@ export function rankRegions(
   return regions
     .map((region) => {
       const fields = [
-        region.postal_code === null
-          ? ""
-          : String(region.postal_code).padStart(5, "0"),
+        region.postal_code ?? "",
         region.city,
         region.state_name,
         region.state_code,

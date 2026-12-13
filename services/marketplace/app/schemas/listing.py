@@ -13,7 +13,7 @@ class Region(BaseModel):
     label: str
     state_code: str
     city: str
-    postal_code: int | None
+    postal_code: str | None
 
 
 class Logistics(BaseModel):

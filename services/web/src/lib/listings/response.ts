@@ -32,7 +32,8 @@ function isListing(value: unknown): value is Listing {
         typeof (value.region as Record<string, unknown>)[field] === "string",
     ) &&
     (value.region.postal_code === null ||
-      Number.isInteger(value.region.postal_code)) &&
+      (typeof value.region.postal_code === "string" &&
+        /^[0-9]{5}$/.test(value.region.postal_code))) &&
     Array.isArray(value.logistics) &&
     value.logistics.every(
       (entry) =>

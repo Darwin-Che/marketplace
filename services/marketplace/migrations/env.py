@@ -3,8 +3,9 @@ from logging.config import fileConfig
 
 from alembic import context
 
-from database import Base, create_database_engine, database_url
-from listing_orm import Listing  # noqa: F401 - register ORM tables with Base.metadata
+from app import models  # noqa: F401 - register all ORM tables with Base.metadata
+from app.db.base import Base
+from app.db.session import create_database_engine, database_url
 
 config = context.config
 if config.config_file_name is not None:
