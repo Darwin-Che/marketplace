@@ -12,8 +12,10 @@ from app.api import auth as auth_dependencies
 from app.api.auth import get_auth_settings, get_google_verifier
 from app.api.routes import auth as auth_routes
 from app.auth_tokens import AuthSettings, GoogleProfile, InvalidTokenError
+from app.models.report import Report
 from app.models.user import User
 from app.repositories.users import username_base
+from app.schemas.listing import Listing
 
 SECRET = "test-only-secret-that-is-long-enough-123"
 GOOD_TOKEN = "good-google-id-token"
@@ -78,6 +80,57 @@ class FakeUsers:
 
     def ban(self, user_id: str) -> None:
         self.users[UUID(user_id)].status = "banned"
+
+
+def example_listing(publisher_id: UUID | None = None) -> Listing:
+    """An available listing as the API returns it."""
+    now = datetime(2026, 12, 13, tzinfo=timezone.utc)
+    return Listing(
+        id=str(uuid4()),
+        status="available",
+        title="Reading chair",
+        description=None,
+        publisher={"id": str(publisher_id or uuid4()), "name": "emma_wilson"},
+        cover_image="",
+        images=[],
+        price=85,
+        quantity=1,
+        logistics=[],
+        region={
+            "id": str(uuid4()),
+            "label": "Boston, MA, 02108",
+            "state_code": "MA",
+            "city": "Boston",
+            "postal_code": "02108",
+        },
+        created_at=now,
+        updated_at=now,
+    )
+
+
+class FakeReports:
+    """Replaces the report repository's create_report with a dictionary."""
+
+    def __init__(self):
+        self.reports: dict[tuple[UUID, UUID], Report] = {}
+
+    async def create_report(
+        self, session, reporter_id: UUID, listing_id: UUID, reason: str, note
+    ) -> Report | None:
+        key = (reporter_id, listing_id)
+        if key in self.reports:
+            return None
+        report = Report(
+            id=uuid4(),
+            reporter_id=reporter_id,
+            listing_id=listing_id,
+            reason=reason,
+            note=note,
+            status="open",
+            created_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
+        )
+        self.reports[key] = report
+        return report
 
 
 class FakeGoogleVerifier:

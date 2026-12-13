@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth_tokens import GoogleProfile
 from app.models.seed_credential import SeedCredential
 from app.models.user import User
-from app.schemas.user import UserProfile
+from app.schemas.user import PublicProfile, UserProfile
 
 USERNAME_MAX_LENGTH = 30
 
@@ -23,6 +23,17 @@ def user_profile(user: User) -> UserProfile:
         name=user.display_name,
         avatar_url=user.avatar_url,
         status=user.status,
+        edu_verified=user.edu_verified,
+        created_at=user.created_at,
+    )
+
+
+def public_profile(user: User) -> PublicProfile:
+    return PublicProfile(
+        id=str(user.id),
+        username=user.username,
+        name=user.display_name,
+        avatar_url=user.avatar_url,
         edu_verified=user.edu_verified,
         created_at=user.created_at,
     )

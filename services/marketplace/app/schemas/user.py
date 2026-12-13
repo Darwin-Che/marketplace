@@ -16,6 +16,20 @@ class UserProfile(BaseModel):
     created_at: AwareDatetime
 
 
+class PublicProfile(BaseModel):
+    """What other people may see about a user. It never includes the email."""
+
+    id: str
+    username: str
+    name: str
+    avatar_url: str | None
+    edu_verified: bool
+    created_at: AwareDatetime
+    # Ratings are not built yet: until then the average is null and the count 0.
+    rating_average: float | None = None
+    rating_count: int = 0
+
+
 class GoogleSignInRequest(BaseModel):
     # The "credential" string Google Identity Services gives the browser.
     id_token: str = Field(min_length=1)
