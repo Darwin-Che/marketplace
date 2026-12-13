@@ -1,5 +1,7 @@
 services:
   web:
+    environment:
+      LISTINGS_SOURCE: ${LISTINGS_SOURCE:-api}
     build:
       target: development
     ports:
@@ -7,6 +9,17 @@ services:
     volumes:
       - ./services/web/src:/app/src
       - ./services/web/public:/app/public
+
+  marketplace:
+    build:
+      target: development
+    environment:
+      PGPASSWORD: marketplace-local
+      PYTHONDONTWRITEBYTECODE: "1"
+      RUFF_CACHE_DIR: /tmp/marketplace-ruff-cache
+    volumes:
+      - ./services/marketplace:/app
+      - ./scripts:/deployment/scripts:ro
 
   caddy:
     ports:

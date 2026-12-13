@@ -2,10 +2,14 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { BackToListings } from "@/components/navigation/back-to-listings";
 import { RelativeTime } from "@/components/marketplace/relative-time";
-import { demoListings } from "@/lib/demo-listings";
+import { createMockListingsClient } from "@/lib/listings/mock-client";
+import { getListing } from "@/lib/listings";
 
-export function generateStaticParams() {
-  return demoListings.map(({ id }) => ({ id }));
+export async function generateStaticParams() {
+  const { items } = await createMockListingsClient().getListings({
+    limit: 100,
+  });
+  return items.map(({ id }) => ({ id }));
 }
 
 export default async function ListingPage({
@@ -14,7 +18,7 @@ export default async function ListingPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const listing = demoListings.find((item) => item.id === id);
+  const listing = await getListing(id);
   if (!listing) notFound();
 
   return (
@@ -22,14 +26,20 @@ export default async function ListingPage({
       <BackToListings />
       <article className="grid gap-7 lg:grid-cols-2 lg:gap-12">
         <div className="relative aspect-square overflow-hidden rounded-2xl bg-secondary">
-          <Image
-            src={listing.cover_image}
-            alt={listing.title}
-            fill
-            sizes="(min-width: 1024px) 540px, 100vw"
-            unoptimized
-            className="object-cover"
-          />
+          {listing.cover_image ? (
+            <Image
+              src={listing.cover_image}
+              alt={listing.title}
+              fill
+              sizes="(min-width: 1024px) 540px, 100vw"
+              unoptimized
+              className="object-cover"
+            />
+          ) : (
+            <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">
+              No image
+            </span>
+          )}
         </div>
         <div className="py-2">
           <h1 className="text-3xl font-bold tracking-tight">{listing.title}</h1>

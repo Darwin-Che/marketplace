@@ -1,0 +1,36 @@
+{
+  "id": "2d75f6d4-16d7-41cb-bc02-f20cca4f5617",
+  "publisher_id": "300ff46a-fc4f-4474-9e87-f73361ea7e22",
+  "title": "Camera with zoom lens",
+  "description": "Camera body and zoom lens with front and rear lens caps.",
+  "price": 190,
+  "quantity": 1,
+  "status": "available",
+  "region": {
+    "state_code": "CA",
+    "city": "San Francisco",
+    "postal_code": "94103"
+  },
+  "images": [
+    {
+      "url": "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85",
+      "position": 0
+    }
+  ],
+  "logistics": [
+    {
+      "method": "pickup",
+      "max_distance_km": null
+    },
+    {
+      "method": "dropoff",
+      "max_distance_km": 5
+    },
+    {
+      "method": "delivery",
+      "max_distance_km": 25
+    }
+  ],
+  "created_at": "2026-12-04T04:00:00Z",
+  "updated_at": "2026-12-04T04:00:00Z"
+}

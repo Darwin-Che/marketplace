@@ -1,0 +1,28 @@
+{
+  "id": "de36292b-2922-4ae1-bed2-a94b7e41f0f1",
+  "publisher_id": "58002c40-054b-4dc7-b34d-7bb24a9fe715",
+  "title": "Headphones",
+  "description": "Over-ear headphones against a yellow background",
+  "price": 45,
+  "quantity": 1,
+  "status": "available",
+  "region": {
+    "state_code": "IL",
+    "city": "Chicago",
+    "postal_code": "60601"
+  },
+  "images": [
+    {
+      "url": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=640&q=85",
+      "position": 0
+    }
+  ],
+  "logistics": [
+    {
+      "method": "pickup",
+      "max_distance_km": null
+    }
+  ],
+  "created_at": "2026-12-11T04:00:00Z",
+  "updated_at": "2026-12-11T04:00:00Z"
+}

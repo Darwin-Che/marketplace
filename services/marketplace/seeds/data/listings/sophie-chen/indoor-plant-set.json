@@ -1,0 +1,36 @@
+{
+  "id": "ad5d28a0-4990-4a1d-b321-bd9fa7c14095",
+  "publisher_id": "2ef69e1a-3213-46d9-b8e5-443d1a6093a6",
+  "title": "Indoor plant set",
+  "description": "Two healthy young houseplants with simple care instructions.",
+  "price": 35,
+  "quantity": 2,
+  "status": "available",
+  "region": {
+    "state_code": "WA",
+    "city": "Seattle",
+    "postal_code": "98101"
+  },
+  "images": [
+    {
+      "url": "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85",
+      "position": 0
+    }
+  ],
+  "logistics": [
+    {
+      "method": "pickup",
+      "max_distance_km": null
+    },
+    {
+      "method": "dropoff",
+      "max_distance_km": 5
+    },
+    {
+      "method": "delivery",
+      "max_distance_km": 25
+    }
+  ],
+  "created_at": "2026-12-05T12:00:00Z",
+  "updated_at": "2026-12-05T12:00:00Z"
+}

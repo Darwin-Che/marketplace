@@ -1,0 +1,36 @@
+{
+  "id": "1672e65b-c9c0-4eab-be91-73858e62524e",
+  "publisher_id": "82fcb6d3-5f34-4e18-873a-632e7f7a9036",
+  "title": "Mystery novels",
+  "description": "Eight mystery novels, including several matching editions.",
+  "price": 18,
+  "quantity": 1,
+  "status": "available",
+  "region": {
+    "state_code": "TX",
+    "city": "Austin",
+    "postal_code": "78701"
+  },
+  "images": [
+    {
+      "url": "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85",
+      "position": 0
+    }
+  ],
+  "logistics": [
+    {
+      "method": "pickup",
+      "max_distance_km": null
+    },
+    {
+      "method": "dropoff",
+      "max_distance_km": 5
+    },
+    {
+      "method": "delivery",
+      "max_distance_km": 25
+    }
+  ],
+  "created_at": "2026-12-06T20:00:00Z",
+  "updated_at": "2026-12-06T20:00:00Z"
+}

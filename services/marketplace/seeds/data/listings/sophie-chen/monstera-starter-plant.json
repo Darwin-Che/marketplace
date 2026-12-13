@@ -1,0 +1,36 @@
+{
+  "id": "1e2707ec-4ffc-4fff-b658-91aa58567325",
+  "publisher_id": "2ef69e1a-3213-46d9-b8e5-443d1a6093a6",
+  "title": "Monstera starter plant",
+  "description": "A young rooted monstera in a small nursery pot. Includes a handwritten watering and light guide.",
+  "price": 15,
+  "quantity": 1,
+  "status": "available",
+  "region": {
+    "state_code": "WA",
+    "city": "Seattle",
+    "postal_code": null
+  },
+  "images": [
+    {
+      "url": "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=640&q=85",
+      "position": 0
+    }
+  ],
+  "logistics": [
+    {
+      "method": "pickup",
+      "max_distance_km": null
+    },
+    {
+      "method": "dropoff",
+      "max_distance_km": 5
+    },
+    {
+      "method": "delivery",
+      "max_distance_km": 20
+    }
+  ],
+  "created_at": "2026-12-01T12:00:00Z",
+  "updated_at": "2026-12-01T12:00:00Z"
+}

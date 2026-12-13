@@ -1,6 +1,8 @@
 log {
 	output stdout
-	format console
+	format json {
+		duration_format ms
+	}
 }
 
 handle /healthz {
@@ -8,7 +10,9 @@ handle /healthz {
 }
 
 handle_path /api/* {
-	reverse_proxy hello:8000
+	log_append upstream_duration_ms {rp.upstream.duration_ms}
+	log_append upstream_latency_ms {rp.upstream.latency_ms}
+	reverse_proxy marketplace:8000
 }
 
 # Keep the /ops prefix because Dozzle uses it when generating asset URLs.
@@ -21,6 +25,8 @@ handle @dozzle {
 
 handle {
 	encode zstd gzip
+	log_append upstream_duration_ms {rp.upstream.duration_ms}
+	log_append upstream_latency_ms {rp.upstream.latency_ms}
 	reverse_proxy web:3000 {
 		flush_interval -1
 	}

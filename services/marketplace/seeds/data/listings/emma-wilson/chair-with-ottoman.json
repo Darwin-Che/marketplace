@@ -1,0 +1,32 @@
+{
+  "id": "91203e62-0f47-4401-b53e-5f31abbf5f20",
+  "publisher_id": "c05ece31-5674-411a-9463-1be3ad32568f",
+  "title": "Chair with ottoman",
+  "description": "Upholstered chair and matching footrest; light wear.",
+  "price": 115,
+  "quantity": 1,
+  "status": "available",
+  "region": {
+    "state_code": "NY",
+    "city": "New York",
+    "postal_code": "10001"
+  },
+  "images": [
+    {
+      "url": "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=640&q=85",
+      "position": 0
+    }
+  ],
+  "logistics": [
+    {
+      "method": "pickup",
+      "max_distance_km": null
+    },
+    {
+      "method": "delivery",
+      "max_distance_km": 15
+    }
+  ],
+  "created_at": "2026-12-04T12:00:00Z",
+  "updated_at": "2026-12-04T12:00:00Z"
+}

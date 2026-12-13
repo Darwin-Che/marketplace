@@ -1,0 +1,31 @@
+"""Application assembly and lifespan management."""
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.api.routes.health import router as health_router
+from app.api.routes.listings import router as listings_router
+from app.db.session import create_database_engine, create_session_factory
+from app.request_logging import RequestLatencyMiddleware
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    engine = create_database_engine()
+    app.state.sessions = create_session_factory(engine)
+    try:
+        yield
+    finally:
+        await engine.dispose()
+
+
+app = FastAPI(
+    title="Marketplace API",
+    description="The backend service for all Marketplace API endpoints.",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+app.add_middleware(RequestLatencyMiddleware)
+app.include_router(health_router)
+app.include_router(listings_router)

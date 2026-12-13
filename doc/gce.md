@@ -12,15 +12,24 @@ for `CADDY_PUBLIC_ADDRESS` and `POSTGRES_PASSWORD`, loaded from the protected
 `/etc/marketplace/remote.env` file. Image versions, database name and username,
 and the internal backend URL are fixed in Compose.
 
+The backend receives PostgreSQL connection settings from Compose. Its
+`PGPASSWORD` reuses `POSTGRES_PASSWORD` from the remote environment file;
+no additional secret is required. Listing endpoints read PostgreSQL directly.
+An unseeded database returns an empty listing page. Demo seeds remain explicit
+one-off commands and are not run by deployment. Connection verification uses
+`python -m app.db` inside the backend.
+
 The remote stack currently contains:
 
 - a Next.js frontend at `/`
-- a FastAPI hello-world backend at `/api/hello`, with docs at `/api/docs`
+- the `marketplace` FastAPI backend serving `/api/*`, with a diagnostic endpoint
+  at `/api/hello` and docs at `/api/docs`
 - Caddy on public ports 80 and 443
 - Dozzle at `/ops/`, behind Caddy and password authentication
-- PostgreSQL on a private Docker network with a persistent local volume
+- PostgreSQL with a persistent local volume, published on TCP port 15432
 
-PostgreSQL is deliberately not published to the internet.
+External database clients connect to `VM_PUBLIC_IP:15432`. Containers continue
+to connect to `postgres:5432` on the backend Docker network.
 
 ## How the deployment pipeline works
 
@@ -51,15 +60,46 @@ Linux user. The script:
 3. hard-resets the dedicated VM checkout to that commit when it changed;
 4. detects changes to `/etc/marketplace/remote.env`;
 5. validates the merged Compose configuration;
-6. pulls images, rebuilds application images, and force-recreates every
-   container when the commit, environment, or deployment strategy changed;
-7. reconciles the containers and waits for their health checks; and
-8. records the successfully deployed Git, environment, and strategy state.
+6. pulls service images and builds the new application images when the commit,
+   environment, or deployment strategy changed;
+7. ensures PostgreSQL is running and healthy;
+8. runs `alembic upgrade head` in a one-off container from the newly built
+   backend image when a deployment change is detected;
+9. recreates the application services for a changed deployment and waits for
+   their health checks; and
+10. records the successfully deployed Git, environment, and strategy state.
 
 It also runs Compose against unchanged revisions. This repairs a container that
-was stopped or removed manually without restarting healthy containers. Full
-recreation preserves named volumes, including PostgreSQL data and Caddy's TLS
-state, but briefly interrupts every service.
+was stopped or removed manually without restarting healthy containers. Unchanged
+polls do not rebuild images or run migration containers. PostgreSQL is updated
+only when its image or configuration requires recreation; it is not force-recreated
+with the application after migrations. Named volumes, including PostgreSQL data
+and Caddy's TLS state, are preserved. Updating application containers briefly
+interrupts their services.
+
+The entrypoint remains `scripts/reconcile-remote.sh`, used by the existing
+systemd service. Its helpers live in `scripts/remote`:
+
+| File | Responsibility |
+| --- | --- |
+| `common.sh` | Configuration, prerequisites, logging, and deployment lock |
+| `state.sh` | Fetch desired revision, detect changes, and record successful state |
+| `deploy.sh` | Compose commands, image preparation, database readiness, migrations, and application startup |
+
+Deployment helpers are loaded after checkout so their behavior comes from the
+desired revision. Strategy version `3` ensures an installation using the older
+deployment sequence performs the migration stage on its next changed reconciliation.
+
+Migration failures stop deployment before application replacement and before any
+success markers are updated. Application health failures also leave success
+markers unchanged. A migration that succeeds remains applied even if a later
+deployment step fails. Keep schema changes compatible with the application
+version that is still running; database downgrades are not automatic.
+
+Run `make test-deploy` locally to check orchestration, failure handling, state
+tracking, and concurrent-run locking with stubbed commands. These tests do not
+contact GitHub or Docker. `.github/workflows/deployment-checks.yaml` runs them
+and shell syntax checks on pushes and pull requests.
 
 ## 1. Prepare GitHub
 
@@ -160,7 +200,20 @@ gcloud compute instances add-tags marketplace-staging \
 
 Replace the example zone with the VM's zone.
 
-Do not open PostgreSQL port 5432, Dozzle port 8080, or Caddy's admin port 2019.
+Allow public database access on the published host port with a separate rule:
+
+```sh
+gcloud compute firewall-rules create marketplace-postgres-ingress \
+  --network=default \
+  --direction=INGRESS \
+  --action=ALLOW \
+  --rules=tcp:15432 \
+  --source-ranges=0.0.0.0/0 \
+  --target-tags=marketplace-web
+```
+
+PostgreSQL still listens on port 5432 inside its container; the host publishes
+it as 15432. Do not open host port 5432, Dozzle port 8080, or Caddy's admin port 2019.
 Restrict SSH to trusted source addresses or use Google Cloud IAP instead of
 opening port 22 to the whole internet.
 
@@ -175,6 +228,7 @@ sudo apt-get install -y \
   ca-certificates \
   curl \
   git \
+  make \
   openssh-client \
   openssl \
   util-linux
@@ -513,6 +567,81 @@ is intentionally disposable and may be chaotic during the day.
 
 ## Routine operations
 
+### Delete and recreate the development database
+
+Run this on the VM to permanently delete all PostgreSQL data. The Make target
+deletes immediately without a confirmation prompt and preserves Caddy and
+Dozzle volumes. Pause the timer and stop any active reconciliation first so
+deployment cannot recreate containers during deletion:
+
+```sh
+sudo systemctl stop marketplace-reconcile.timer
+sudo systemctl stop marketplace-reconcile.service
+cd /opt/marketplace/repository
+sudo -u marketplace make db-delete-volume-remote
+```
+
+The target stops the backend, stops and removes the PostgreSQL container, and
+deletes `marketplace_postgres_data`. Recreate PostgreSQL and apply migrations
+using the existing backend image before resuming reconciliation:
+
+```sh
+remote_compose() {
+  sudo -u marketplace docker compose \
+    --env-file /etc/marketplace/remote.env \
+    -f compose.yaml -f compose.remote.yaml "$@"
+}
+
+remote_compose up -d --no-build --wait postgres
+remote_compose run --rm --no-deps --pull never -T --interactive=false \
+  marketplace python -m alembic upgrade head
+sudo systemctl start marketplace-reconcile.service
+sudo systemctl start marketplace-reconcile.timer
+sudo -u marketplace make db-seed-remote
+```
+
+The fresh database initializes its password from `/etc/marketplace/remote.env`.
+Migrate explicitly as shown: an unchanged deployment normally skips migrations,
+even after the database volume has been deleted.
+
+### Connect to PostgreSQL externally
+
+After deploying the remote port mapping and applying the firewall rule above:
+
+```sh
+psql -h VM_PUBLIC_IP -p 15432 -U marketplace -d marketplace -W
+```
+
+Enter the `POSTGRES_PASSWORD` configured in `/etc/marketplace/remote.env`.
+
+### Seed the remote database
+
+After a successful deployment has built the backend image and applied migrations,
+run this on the VM:
+
+```sh
+cd /opt/marketplace/repository
+sudo -u marketplace make db-seed-remote
+```
+
+This imports regions, demo users, and demo listings in order, including with
+`make -j`. Each step runs in a disposable container using the remote Compose
+configuration and `/etc/marketplace/remote.env`. PostgreSQL must already be
+running. The command reuses the built backend image and disables image pulls,
+matching the deployment's migration command; deploy fixture changes before
+running it.
+
+Individual steps are available as `db-seed-region-remote`, `db-seed-users-remote`,
+and `db-seed-listings-remote`. To use a different environment file, pass
+`REMOTE_ENV_FILE=/path/to/remote.env` to Make.
+
+Reruns insert missing regions and import users and listings by their fixture IDs.
+Existing demo users and listings are updated to match the fixtures, including
+listing images and logistics. Rows absent from the fixtures are left in place.
+Each step uses its own transaction; if a later step fails, earlier steps remain
+committed and the command can be rerun after fixing the failure. Seeds remain
+explicit and are not run by deployment or application startup.
+
 ### View the merged remote Compose configuration
 
 ```sh
@@ -536,6 +665,30 @@ sudo docker compose \
 
 sudo docker logs marketplace-caddy-1 --tail 100
 sudo docker logs marketplace-postgres-1 --tail 100
+```
+
+After deploying, backend logs include `request_latency` JSON messages through
+Uvicorn's logger, with `method`, `path`, `status`, `duration_ms`, and `outcome`.
+Uvicorn's default access log is disabled to avoid duplicate request entries;
+startup and error logs remain enabled.
+Timing covers application processing, the streamed response body, and response
+background tasks, including for failed requests. Query strings, headers, and
+request bodies are omitted. These logs include requests directly from Next.js:
+
+```sh
+sudo docker logs -f marketplace-marketplace-1 --tail 100
+```
+
+Caddy access logs are JSON. For frontend and `/api/*` requests, `duration` is
+the total request time at the gateway in whole milliseconds (sub-millisecond
+requests appear as `0`), `upstream_duration_ms`
+is the proxy time including the upstream response body, and
+`upstream_latency_ms` is the time to the upstream response headers. Direct
+Next.js-to-backend requests bypass these logs. Deploy the updated shared Caddy
+configuration, then follow timings with:
+
+```sh
+sudo docker logs -f marketplace-caddy-1 --tail 100
 ```
 
 ### Apply an environment-file change

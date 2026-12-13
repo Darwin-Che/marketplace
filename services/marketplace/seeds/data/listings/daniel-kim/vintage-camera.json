@@ -1,0 +1,32 @@
+{
+  "id": "893a7e81-f57c-46a1-b10b-1bbf795ca21a",
+  "publisher_id": "300ff46a-fc4f-4474-9e87-f73361ea7e22",
+  "title": "Vintage camera",
+  "description": "Vintage film camera with a working shutter and carrying strap.",
+  "price": 95,
+  "quantity": 1,
+  "status": "available",
+  "region": {
+    "state_code": "CA",
+    "city": "San Francisco",
+    "postal_code": "94103"
+  },
+  "images": [
+    {
+      "url": "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=640&q=85",
+      "position": 0
+    }
+  ],
+  "logistics": [
+    {
+      "method": "pickup",
+      "max_distance_km": null
+    },
+    {
+      "method": "dropoff",
+      "max_distance_km": 5
+    }
+  ],
+  "created_at": "2026-12-10T04:00:00Z",
+  "updated_at": "2026-12-10T04:00:00Z"
+}

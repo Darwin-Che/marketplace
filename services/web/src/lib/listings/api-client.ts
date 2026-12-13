@@ -1,0 +1,47 @@
+import type { Listing, ListingsResponse } from "@/lib/api";
+import {
+  normalizePagination,
+  type ListingsClient,
+  type ListingsQuery,
+} from "./shared.ts";
+import { parseListingResponse, parseListingsResponse } from "./response.ts";
+
+export function createApiListingsClient(
+  baseUrl: string,
+  fetcher: typeof fetch = fetch,
+): ListingsClient {
+  const listingsUrl = `${baseUrl.replace(/\/+$/, "")}/listings`;
+
+  function request(url: URL) {
+    return fetcher(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+  }
+
+  async function getListings(
+    query: ListingsQuery = {},
+  ): Promise<ListingsResponse> {
+    const { limit, offset } = normalizePagination(query);
+    const url = new URL(listingsUrl);
+    url.searchParams.set("limit", String(limit));
+    url.searchParams.set("offset", String(offset));
+    const response = await request(url);
+    if (!response.ok) {
+      throw new Error(`Listings API returned HTTP ${response.status}.`);
+    }
+    return parseListingsResponse(await response.json(), { limit, offset });
+  }
+
+  async function getListing(id: string): Promise<Listing | undefined> {
+    const url = new URL(`${listingsUrl}/${encodeURIComponent(id)}`);
+    const response = await request(url);
+    if (response.status === 404) return undefined;
+    if (!response.ok) {
+      throw new Error(`Listings API returned HTTP ${response.status}.`);
+    }
+    return parseListingResponse(await response.json(), id);
+  }
+
+  return { getListings, getListing };
+}
