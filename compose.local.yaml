@@ -10,6 +10,17 @@ services:
       - ./services/web/src:/app/src
       - ./services/web/public:/app/public
 
+  marketplace:
+    build:
+      target: development
+    environment:
+      PGPASSWORD: marketplace-local
+      PYTHONDONTWRITEBYTECODE: "1"
+      RUFF_CACHE_DIR: /tmp/marketplace-ruff-cache
+    volumes:
+      - ./services/marketplace:/app
+      - ./scripts:/deployment/scripts:ro
+
   caddy:
     ports:
       - "127.0.0.1:8080:80"

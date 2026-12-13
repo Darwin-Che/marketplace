@@ -6,7 +6,6 @@ from fastapi import FastAPI, HTTPException, Query
 
 from listing_models import Listing, ListingsResponse
 
-
 # Temporary fixtures; replace this data source when PostgreSQL is connected.
 MOCK_LISTINGS = tuple(
     Listing.model_validate(item)

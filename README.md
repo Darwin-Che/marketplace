@@ -37,15 +37,18 @@ make delete
 
 ## Code checks
 
-With Node.js 24 or newer and npm installed:
+With Node.js 24 or newer, npm, and Docker Compose installed:
 
 ```sh
 npm --prefix services/web ci
-make format-test # Format the web app and run all unit tests
-make check       # Check formatting, lint, and run all unit tests
+make local
+make format-test # Format and fix lint in both apps, then run all unit tests
+make check       # Check web/backend formatting, lint, and all unit tests
+make deploy-test # Test deployment scripts without contacting GitHub or Docker
 ```
 
-GitHub Actions runs the web checks on pushes and pull requests. See the
+GitHub Actions runs web, backend, and deployment checks on pushes and pull
+requests. See the
 [local development guide](doc/local-dev.md#formatting-and-unit-tests) for
 individual commands and test conventions.
 

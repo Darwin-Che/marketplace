@@ -28,6 +28,10 @@ services:
     environment:
       PORT: "8000"
       PYTHONUNBUFFERED: "1"
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: marketplace
+      PGUSER: marketplace
     healthcheck:
       test:
         - CMD

@@ -19,12 +19,18 @@ class ListingsTests(unittest.TestCase):
         self.assertEqual(len(page["items"]), 20)
         chair = page["items"][0]
         self.assertEqual(chair["id"], "chair")
-        self.assertEqual(chair["publisher"], {"id": "chair-publisher", "name": "Emma Wilson"})
+        self.assertEqual(
+            chair["publisher"], {"id": "chair-publisher", "name": "Emma Wilson"}
+        )
         self.assertEqual(chair["images"], [chair["cover_image"]])
-        self.assertEqual(chair["logistics"], [{"method": "pickup", "max_distance_km": None}])
+        self.assertEqual(
+            chair["logistics"], [{"method": "pickup", "max_distance_km": None}]
+        )
         self.assertEqual(chair["region"]["postal_code"], 10001)
         self.assertEqual(chair["created_at"], "2026-12-06T12:00:00Z")
-        self.assertEqual(next(item for item in page["items"] if item["id"] == "books")["price"], 0)
+        self.assertEqual(
+            next(item for item in page["items"] if item["id"] == "books")["price"], 0
+        )
 
     def test_newest_first_with_descending_id_tiebreaker(self):
         with patch.object(api, "MOCK_LISTINGS", tuple(reversed(api.MOCK_LISTINGS))):
@@ -72,8 +78,14 @@ class ListingsTests(unittest.TestCase):
 
     def test_invalid_pagination(self):
         for params in (
-            {"limit": 0}, {"limit": -1}, {"limit": 101}, {"limit": "abc"},
-            {"limit": "1.5"}, {"offset": -1}, {"offset": "abc"}, {"offset": "1.5"},
+            {"limit": 0},
+            {"limit": -1},
+            {"limit": 101},
+            {"limit": "abc"},
+            {"limit": "1.5"},
+            {"offset": -1},
+            {"offset": "abc"},
+            {"offset": "1.5"},
         ):
             with self.subTest(params=params):
                 response = self.client.get("/listings", params=params)
@@ -88,9 +100,13 @@ class ListingsTests(unittest.TestCase):
     def test_openapi_exposes_pagination_without_keyword_search(self):
         schema = self.client.get("/openapi.json").json()
         operation = schema["paths"]["/listings"]["get"]
-        self.assertEqual({param["name"] for param in operation["parameters"]}, {"limit", "offset"})
         self.assertEqual(
-            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            {param["name"] for param in operation["parameters"]}, {"limit", "offset"}
+        )
+        self.assertEqual(
+            operation["responses"]["200"]["content"]["application/json"]["schema"][
+                "$ref"
+            ],
             "#/components/schemas/ListingsResponse",
         )
 
@@ -136,7 +152,9 @@ class ListingsTests(unittest.TestCase):
         operation = schema["paths"]["/listings/{listing_id}"]["get"]
         self.assertEqual(operation["parameters"][0]["name"], "listing_id")
         self.assertEqual(
-            operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+            operation["responses"]["200"]["content"]["application/json"]["schema"][
+                "$ref"
+            ],
             "#/components/schemas/Listing",
         )
         self.assertIn("404", operation["responses"])

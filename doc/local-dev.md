@@ -26,27 +26,56 @@ The first build needs network access to download images and dependencies.
 
 ## Formatting and unit tests
 
-The web tooling requires Node.js 24 or newer and npm on your host. Node 24 is
-also used by Docker and GitHub Actions. If you use nvm, run `nvm use` from
-`services/web` to select the version in `.nvmrc`.
+The shared tooling requires Node.js 24 or newer, npm, and Docker Compose on
+your host. Backend tools run in the existing `marketplace` container using
+Python 3.13; no host Python environment is required. If you use nvm, run
+`nvm use` from `services/web` to select the version in `.nvmrc`.
 
 Install the locked dependencies once, and again after dependency changes:
 
 ```sh
 npm --prefix services/web ci
+make local
 ```
+
+`compose.local.yaml` selects the backend's `development` image target, which
+includes Ruff and test dependencies. It bind-mounts `services/marketplace` at
+`/app` and mounts deployment scripts read-only for their unit tests. Backend
+Make commands use `docker compose exec` in that running container, with the
+host UID/GID so formatting retains host file ownership. Ruff's cache stays in
+`/tmp`, and Python bytecode writes are disabled in local development.
+
+After pulling this configuration change, run `make force-recreate marketplace`
+once. `make setup-backend` remains a shortcut for that rebuild; it no longer
+creates or installs a local virtual environment. `compose.remote.yaml` selects
+the `production` target, with runtime dependencies and image-baked source.
 
 From the repository root:
 
 ```sh
-make format       # Apply Prettier formatting to the web app
-make format-check # Check formatting without changing files
-make test         # Run all web unit tests
-make format-test  # Format the web app, then run all unit tests
+make format       # Apply formatting and automatic lint fixes to both apps
+make format-check # Check formatting and lint without changing files
+make test         # Run web, backend, and deployment unit tests
+make format-test  # Format and fix lint, then run all unit tests
 make check        # Check formatting, lint, and run all unit tests
+make deploy-test  # Test remote deployment orchestration with stubbed commands
 ```
 
-From `services/web`, the equivalent commands are `npm run format`,
+Use the `-web` or `-backend` suffix to target one app, for example
+`make format-backend`, `make format-check-web`,
+`make test-web`, or `make test-backend`. PostgreSQL integration tests are
+opt-in via `RUN_DATABASE_TESTS=1` and the database connection settings; the
+default test command needs no database but requires the backend development
+container to be running.
+
+`format` runs ESLint/Ruff with automatic fixes, then Prettier/Ruff formatting.
+Lint problems that cannot be fixed automatically fail the command. The
+read-only `format-check` runs both lint and formatting checks and is used by
+CI. `make check` combines those checks with all unit tests. The older
+`lint`, `lint-web`, and `lint-backend` Make targets are aliases for the combined
+checks; `test-deploy` remains an alias for `deploy-test`.
+
+From `services/web`, the web-only commands are `npm run format`,
 `npm run format:check`, `npm test`, `npm run format:test`, and `npm run check`.
 
 Unit tests use Node's built-in test runner. Add tests under `services/web/tests`
@@ -58,6 +87,10 @@ Prettier formats supported files in `services/web`, excluding generated output,
 the dependency lockfile, and generated agent instructions. CI checks formatting
 without rewriting files. The Web CI workflow runs formatting checks, ESLint,
 and unit tests on pushes and pull requests; it can also be started manually.
+Ruff formats and lints backend Python files, including migrations and tests,
+using `services/marketplace/pyproject.toml`. The Backend CI workflow runs the
+same backend formatting, lint, and unit-test Make targets inside a running
+backend development container.
 
 ## Service addresses
 
@@ -168,19 +201,108 @@ the error boundary. The mock client looks up the ID directly in its local
 fixtures. Keyword search remains
 on its existing local demo data; it does not filter just one backend page.
 
-To run the backend endpoint tests locally with Python 3.13 or newer:
+To run just the backend tests from the repository root:
 
 ```sh
-cd services/marketplace
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements-dev.txt
-.venv/bin/python -m unittest discover -s tests -v
+make test-backend
 ```
 
-The tests run in process with FastAPI's HTTP test client and need neither
-Docker nor PostgreSQL.
+The tests run in process with FastAPI's HTTP test client inside the existing
+backend container. The default unit suite does not connect to PostgreSQL.
 
 ## Configuration
+
+### PostgreSQL connection setup
+
+The backend has SQLAlchemy ORM connection and session factories in
+`services/marketplace/database.py`, using Psycopg's async driver. This step
+adds connectivity only; listing endpoints continue to serve mock data.
+
+Compose supplies `PGHOST=postgres`, `PGPORT=5432`, `PGDATABASE=marketplace`,
+and `PGUSER=marketplace`. The local override supplies the public development
+password as `PGPASSWORD`. Remote deployments reuse the existing
+`POSTGRES_PASSWORD` secret for the backend's `PGPASSWORD`.
+
+After rebuilding the backend, check the connection from the repository root:
+
+```sh
+make force-recreate marketplace
+make db-check
+```
+
+With PostgreSQL already running, this executes `SELECT 1` through an async ORM
+session and prints `PostgreSQL connection OK (SELECT 1 = 1).` It closes the
+session and disposes the connection pool afterward. The command creates no
+tables and does not seed data. Database configuration is read when the engine
+is created, so the current mock endpoint tests still run without PostgreSQL.
+
+`PGPORT`, `PGDATABASE`, and `PGUSER` default to the values above. `PGPASSWORD`
+must be supplied explicitly. SQLAlchemy constructs the connection URL from
+these settings so passwords containing reserved URL characters work correctly.
+
+### Core listing ORM model
+
+`services/marketplace/listing_orm.py` defines the core SQLAlchemy `Listing`
+model for the `listings` table. It uses text IDs, a 30-character title,
+an optional description, exact `NUMERIC(12,2)` pricing, quantity, status,
+publisher and region IDs, and timezone-aware timestamps. Named check
+constraints enforce nonnegative prices, positive quantities, and the four
+listing statuses. A composite index supports filtering by status and sorting
+by creation time and ID. SQLAlchemy updates `updated_at` when it emits updates.
+
+Publisher and region IDs are required text columns for now; their foreign
+keys and ORM relationships will follow with the related tables. Images and
+logistics will also have separate tables. This model definition does not
+create tables or change the API's Pydantic schemas.
+
+### Database migrations
+
+Alembic versions the schema in `services/marketplace/migrations`. It uses the
+same `PG*` settings as the connection check, with no credentials in
+`alembic.ini`. The initial revision, `0001_create_listings`, creates the core
+table, its three check constraints, and its listing-order index. It also
+records the applied revision in `alembic_version`.
+
+With the local database running, rebuild the backend to include migration
+files and apply pending migrations:
+
+```sh
+make force-recreate marketplace
+make db-migrate
+make db-current
+```
+
+`db-migrate` runs `alembic upgrade head`. Repeating it at the current revision
+has no effect. `db-current` displays the applied revision. Migrations run
+explicitly; starting the API does not change the schema. Listing endpoints
+still serve mock data, and this migration inserts no listing rows.
+
+To review migration SQL from the existing container without applying it:
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml \
+  exec marketplace python -m alembic upgrade head --sql
+```
+
+For a future model change, use `alembic revision --autogenerate -m 'description'`
+inside the backend container and review the generated migration before applying
+it. The local source mount makes the generated file available on the host.
+The initial migration
+has a downgrade that drops `listings`, so downgrading removes its data.
+
+The normal backend test suite checks offline SQL generation. To additionally
+verify upgrades, database constraints, ORM consistency, and rollback against
+local PostgreSQL:
+
+```sh
+RUN_DATABASE_TESTS=1 make test-backend
+```
+
+Run that command from the repository root with PostgreSQL running. The
+integration test creates and
+removes its own temporary schema; it does not modify application tables.
+
+### Compose settings
 
 - `compose.yaml`: shared service configuration and fixed image versions.
 - `compose.local.yaml`: development image target, source mounts, loopback
@@ -217,8 +339,14 @@ the image. Rebuild after changing them:
 docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait web
 ```
 
-The Marketplace API source in `services/marketplace` is also copied into its
-image, so rebuild after backend edits:
+The Marketplace API source is bind-mounted in local development. Restart the
+backend after source or mock-data edits so Python reloads the changed modules:
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml restart marketplace
+```
+
+Rebuild after changing backend requirements or its Dockerfile:
 
 ```sh
 docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait marketplace

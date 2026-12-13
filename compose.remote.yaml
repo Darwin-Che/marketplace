@@ -8,6 +8,10 @@ services:
         max-file: "3"
 
   marketplace:
+    build:
+      target: production
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
     restart: unless-stopped
     logging:
       driver: json-file

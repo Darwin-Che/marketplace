@@ -12,6 +12,11 @@ for `CADDY_PUBLIC_ADDRESS` and `POSTGRES_PASSWORD`, loaded from the protected
 `/etc/marketplace/remote.env` file. Image versions, database name and username,
 and the internal backend URL are fixed in Compose.
 
+The backend receives PostgreSQL connection settings from Compose. Its
+`PGPASSWORD` reuses `POSTGRES_PASSWORD` from the remote environment file;
+no additional secret is required. Listings currently remain backed by mock
+data. Connection verification uses `python -m database` inside the backend.
+
 The remote stack currently contains:
 
 - a Next.js frontend at `/`
@@ -52,15 +57,46 @@ Linux user. The script:
 3. hard-resets the dedicated VM checkout to that commit when it changed;
 4. detects changes to `/etc/marketplace/remote.env`;
 5. validates the merged Compose configuration;
-6. pulls images, rebuilds application images, and force-recreates every
-   container when the commit, environment, or deployment strategy changed;
-7. reconciles the containers and waits for their health checks; and
-8. records the successfully deployed Git, environment, and strategy state.
+6. pulls service images and builds the new application images when the commit,
+   environment, or deployment strategy changed;
+7. ensures PostgreSQL is running and healthy;
+8. runs `alembic upgrade head` in a one-off container from the newly built
+   backend image when a deployment change is detected;
+9. recreates the application services for a changed deployment and waits for
+   their health checks; and
+10. records the successfully deployed Git, environment, and strategy state.
 
 It also runs Compose against unchanged revisions. This repairs a container that
-was stopped or removed manually without restarting healthy containers. Full
-recreation preserves named volumes, including PostgreSQL data and Caddy's TLS
-state, but briefly interrupts every service.
+was stopped or removed manually without restarting healthy containers. Unchanged
+polls do not rebuild images or run migration containers. PostgreSQL is updated
+only when its image or configuration requires recreation; it is not force-recreated
+with the application after migrations. Named volumes, including PostgreSQL data
+and Caddy's TLS state, are preserved. Updating application containers briefly
+interrupts their services.
+
+The entrypoint remains `scripts/reconcile-remote.sh`, used by the existing
+systemd service. Its helpers live in `scripts/remote`:
+
+| File | Responsibility |
+| --- | --- |
+| `common.sh` | Configuration, prerequisites, logging, and deployment lock |
+| `state.sh` | Fetch desired revision, detect changes, and record successful state |
+| `deploy.sh` | Compose commands, image preparation, database readiness, migrations, and application startup |
+
+Deployment helpers are loaded after checkout so their behavior comes from the
+desired revision. Strategy version `3` ensures an installation using the older
+deployment sequence performs the migration stage on its next changed reconciliation.
+
+Migration failures stop deployment before application replacement and before any
+success markers are updated. Application health failures also leave success
+markers unchanged. A migration that succeeds remains applied even if a later
+deployment step fails. Keep schema changes compatible with the application
+version that is still running; database downgrades are not automatic.
+
+Run `make test-deploy` locally to check orchestration, failure handling, state
+tracking, and concurrent-run locking with stubbed commands. These tests do not
+contact GitHub or Docker. `.github/workflows/deployment-checks.yaml` runs them
+and shell syntax checks on pushes and pull requests.
 
 ## 1. Prepare GitHub
 

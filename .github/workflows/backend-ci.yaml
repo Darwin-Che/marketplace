@@ -1,0 +1,35 @@
+name: Backend CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Backend formatting, lint, and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Start backend development container
+        run: docker compose -f compose.yaml -f compose.local.yaml up -d --build --no-deps --wait marketplace
+
+      - name: Check formatting and lint
+        run: make format-check-backend
+
+      - name: Run backend unit tests
+        run: make test-backend
+
+      - name: Show backend logs on failure
+        if: failure()
+        run: docker compose -f compose.yaml -f compose.local.yaml logs --tail 100 marketplace
+
+      - name: Stop backend container
+        if: always()
+        run: docker compose -f compose.yaml -f compose.local.yaml down --remove-orphans
