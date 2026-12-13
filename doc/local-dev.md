@@ -615,6 +615,34 @@ local` first. Named volumes are preserved. Valid services are `web`,
 
 ## Status, logs, and database access
 
+FastAPI emits a `request_latency` JSON message through Uvicorn's logger for every
+HTTP request, including errors and health checks. Each message includes `method`,
+`path`, `status`, `duration_ms`, and `outcome`. Timing covers application processing,
+the streamed response body, and any response background tasks. Query strings,
+headers, and request bodies are omitted. These logs also cover direct requests
+from Next.js to the backend. Uvicorn's default access log is disabled to avoid
+duplicate request entries; startup and error logs remain enabled. Rebuild and
+recreate the backend to apply the Dockerfile's logging flag:
+
+```sh
+make force-recreate marketplace
+docker compose -f compose.yaml -f compose.local.yaml logs -f --tail 100 marketplace
+```
+
+Caddy writes JSON access logs to stdout for both frontend and `/api/*` requests.
+`duration` measures the total request time at the gateway in whole milliseconds
+(sub-millisecond requests appear as `0`).
+`upstream_duration_ms` measures proxy time, including the upstream response body;
+`upstream_latency_ms` measures time to the upstream response headers. Requests
+from Next.js directly to the backend bypass Caddy and are not logged here.
+
+After changing the Caddy logging configuration, run `make force-recreate caddy`.
+View timings with:
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml logs -f --tail 100 caddy
+```
+
 ```sh
 # Container status
 docker compose -f compose.yaml -f compose.local.yaml ps

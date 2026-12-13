@@ -667,6 +667,30 @@ sudo docker logs marketplace-caddy-1 --tail 100
 sudo docker logs marketplace-postgres-1 --tail 100
 ```
 
+After deploying, backend logs include `request_latency` JSON messages through
+Uvicorn's logger, with `method`, `path`, `status`, `duration_ms`, and `outcome`.
+Uvicorn's default access log is disabled to avoid duplicate request entries;
+startup and error logs remain enabled.
+Timing covers application processing, the streamed response body, and response
+background tasks, including for failed requests. Query strings, headers, and
+request bodies are omitted. These logs include requests directly from Next.js:
+
+```sh
+sudo docker logs -f marketplace-marketplace-1 --tail 100
+```
+
+Caddy access logs are JSON. For frontend and `/api/*` requests, `duration` is
+the total request time at the gateway in whole milliseconds (sub-millisecond
+requests appear as `0`), `upstream_duration_ms`
+is the proxy time including the upstream response body, and
+`upstream_latency_ms` is the time to the upstream response headers. Direct
+Next.js-to-backend requests bypass these logs. Deploy the updated shared Caddy
+configuration, then follow timings with:
+
+```sh
+sudo docker logs -f marketplace-caddy-1 --tail 100
+```
+
 ### Apply an environment-file change
 
 Edit the file and trigger reconciliation. Its hash is tracked, so a Git commit
