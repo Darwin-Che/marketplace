@@ -69,6 +69,30 @@ async def list_available_listings(
     )
 
 
+async def list_available_listings_by_publisher(
+    session: AsyncSession, publisher_id: UUID, limit: int, offset: int
+) -> ListingsResponse:
+    """One user's available listings, in the same order as the main list."""
+    mine = (Listing.publisher_id == publisher_id, Listing.status == "available")
+    total = await session.scalar(select(func.count()).select_from(Listing).where(*mine))
+    listings = (
+        await session.scalars(
+            select(Listing)
+            .where(*mine)
+            .options(*RELATIONSHIPS)
+            .order_by(Listing.created_at.desc(), Listing.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    return ListingsResponse(
+        items=[listing_response(listing) for listing in listings],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
 async def find_available_listing(
     session: AsyncSession, listing_id: UUID
 ) -> ListingResponse | None:
