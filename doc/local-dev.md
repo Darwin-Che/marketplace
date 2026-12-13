@@ -642,8 +642,19 @@ This runs `docker compose -f compose.yaml -f compose.local.yaml down --remove-or
 which also removes orphaned service containers from this Compose project.
 
 Run `make local` to start again. Database data and Dozzle state survive.
-Adding `--volumes` to `down` deletes the local database and other named-volume
-data; do that only when you intentionally want a fresh development stack.
+
+To delete all local database data and rebuild it from migrations and seeds:
+
+```sh
+make db-delete-volume
+make local
+make db-migrate
+make db-seed
+```
+
+`db-delete-volume` stops the backend, stops and removes the PostgreSQL container,
+and deletes `marketplace_postgres_data`. It preserves Caddy and Dozzle volumes.
+The deletion is immediate and has no confirmation prompt.
 
 To refresh every container without deleting data:
 

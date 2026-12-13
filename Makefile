@@ -40,7 +40,13 @@ setup-backend:
 	$(MAKE) force-recreate marketplace
 
 # Database operations (local)
-.PHONY: db-check db-migrate db-current db-seed db-seed-region db-seed-users db-seed-listings
+.PHONY: db-check db-migrate db-current db-seed db-seed-region db-seed-users db-seed-listings db-delete-volume
+
+# Destructive: removes all database data, while preserving other service volumes.
+db-delete-volume:
+	$(LOCAL_COMPOSE) stop marketplace
+	$(LOCAL_COMPOSE) rm --stop --force postgres
+	docker volume rm marketplace_postgres_data
 
 db-check:
 	$(LOCAL_COMPOSE) exec marketplace python -m app.db
@@ -66,8 +72,14 @@ db-seed:
 	$(MAKE) db-seed-users
 	$(MAKE) db-seed-listings
 
-# Database seeds (remote VM; uses the already-built production image)
-.PHONY: db-seed-remote db-seed-region-remote db-seed-users-remote db-seed-listings-remote
+# Database operations (remote VM; uses the already-built production image)
+.PHONY: db-seed-remote db-seed-region-remote db-seed-users-remote db-seed-listings-remote db-delete-volume-remote
+
+# Pause the remote reconciler before deleting; see doc/gce.md.
+db-delete-volume-remote:
+	$(REMOTE_COMPOSE) stop marketplace
+	$(REMOTE_COMPOSE) rm --stop --force postgres
+	docker volume rm marketplace_postgres_data
 
 db-seed-region-remote:
 	$(REMOTE_SEED) seeds.regions

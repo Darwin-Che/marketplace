@@ -26,9 +26,10 @@ The remote stack currently contains:
   at `/api/hello` and docs at `/api/docs`
 - Caddy on public ports 80 and 443
 - Dozzle at `/ops/`, behind Caddy and password authentication
-- PostgreSQL on a private Docker network with a persistent local volume
+- PostgreSQL with a persistent local volume, published on TCP port 15432
 
-PostgreSQL is deliberately not published to the internet.
+External database clients connect to `VM_PUBLIC_IP:15432`. Containers continue
+to connect to `postgres:5432` on the backend Docker network.
 
 ## How the deployment pipeline works
 
@@ -199,7 +200,20 @@ gcloud compute instances add-tags marketplace-staging \
 
 Replace the example zone with the VM's zone.
 
-Do not open PostgreSQL port 5432, Dozzle port 8080, or Caddy's admin port 2019.
+Allow public database access on the published host port with a separate rule:
+
+```sh
+gcloud compute firewall-rules create marketplace-postgres-ingress \
+  --network=default \
+  --direction=INGRESS \
+  --action=ALLOW \
+  --rules=tcp:15432 \
+  --source-ranges=0.0.0.0/0 \
+  --target-tags=marketplace-web
+```
+
+PostgreSQL still listens on port 5432 inside its container; the host publishes
+it as 15432. Do not open host port 5432, Dozzle port 8080, or Caddy's admin port 2019.
 Restrict SSH to trusted source addresses or use Google Cloud IAP instead of
 opening port 22 to the whole internet.
 
@@ -552,6 +566,53 @@ The next reconciliation therefore restores the VM to `main`. This environment
 is intentionally disposable and may be chaotic during the day.
 
 ## Routine operations
+
+### Delete and recreate the development database
+
+Run this on the VM to permanently delete all PostgreSQL data. The Make target
+deletes immediately without a confirmation prompt and preserves Caddy and
+Dozzle volumes. Pause the timer and stop any active reconciliation first so
+deployment cannot recreate containers during deletion:
+
+```sh
+sudo systemctl stop marketplace-reconcile.timer
+sudo systemctl stop marketplace-reconcile.service
+cd /opt/marketplace/repository
+sudo -u marketplace make db-delete-volume-remote
+```
+
+The target stops the backend, stops and removes the PostgreSQL container, and
+deletes `marketplace_postgres_data`. Recreate PostgreSQL and apply migrations
+using the existing backend image before resuming reconciliation:
+
+```sh
+remote_compose() {
+  sudo -u marketplace docker compose \
+    --env-file /etc/marketplace/remote.env \
+    -f compose.yaml -f compose.remote.yaml "$@"
+}
+
+remote_compose up -d --no-build --wait postgres
+remote_compose run --rm --no-deps --pull never -T --interactive=false \
+  marketplace python -m alembic upgrade head
+sudo systemctl start marketplace-reconcile.service
+sudo systemctl start marketplace-reconcile.timer
+sudo -u marketplace make db-seed-remote
+```
+
+The fresh database initializes its password from `/etc/marketplace/remote.env`.
+Migrate explicitly as shown: an unchanged deployment normally skips migrations,
+even after the database volume has been deleted.
+
+### Connect to PostgreSQL externally
+
+After deploying the remote port mapping and applying the firewall rule above:
+
+```sh
+psql -h VM_PUBLIC_IP -p 15432 -U marketplace -d marketplace -W
+```
+
+Enter the `POSTGRES_PASSWORD` configured in `/etc/marketplace/remote.env`.
 
 ### Seed the remote database
 
