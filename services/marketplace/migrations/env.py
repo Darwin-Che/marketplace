@@ -4,7 +4,7 @@ from logging.config import fileConfig
 from alembic import context
 
 from database import Base, create_database_engine, database_url
-from listing_orm import Listing  # noqa: F401 - register the ORM table with Base.metadata
+from listing_orm import Listing  # noqa: F401 - register ORM tables with Base.metadata
 
 config = context.config
 if config.config_file_name is not None:

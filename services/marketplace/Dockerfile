@@ -7,7 +7,7 @@ RUN useradd --create-home --uid 10001 app
 COPY --chmod=0644 requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir --requirement requirements.txt
 
-COPY --chown=app:app --chmod=0644 app.py database.py listing_models.py listing_orm.py mock_listings.json ./
+COPY --chown=app:app --chmod=0644 app.py database.py listing_models.py listing_orm.py listing_image_orm.py listing_logistics_orm.py user_orm.py region_orm.py mock_listings.json ./
 COPY --chown=app:app --chmod=0644 alembic.ini ./alembic.ini
 COPY --chown=app:app migrations ./migrations
 

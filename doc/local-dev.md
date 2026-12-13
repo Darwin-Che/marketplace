@@ -243,17 +243,81 @@ these settings so passwords containing reserved URL characters work correctly.
 ### Core listing ORM model
 
 `services/marketplace/listing_orm.py` defines the core SQLAlchemy `Listing`
-model for the `listings` table. It uses text IDs, a 30-character title,
+model for the `listings` table. It uses UUID IDs, a 30-character title,
 an optional description, exact `NUMERIC(12,2)` pricing, quantity, status,
 publisher and region IDs, and timezone-aware timestamps. Named check
 constraints enforce nonnegative prices, positive quantities, and the four
 listing statuses. A composite index supports filtering by status and sorting
 by creation time and ID. SQLAlchemy updates `updated_at` when it emits updates.
 
-Publisher and region IDs are required text columns for now; their foreign
-keys and ORM relationships will follow with the related tables. Images and
-logistics will also have separate tables. This model definition does not
-create tables or change the API's Pydantic schemas.
+`publisher_id` is a required UUID foreign key to `users.id`, with a `publisher`
+ORM relationship. `region_id` is a required UUID foreign key to `regions.id`,
+with a `region` ORM relationship. Its `images` relationship loads image rows in
+position order. Its `logistics` relationship holds the methods offered by the
+listing, ordered by method name.
+This model definition does not create tables or change the API's Pydantic
+schemas. The endpoints still return their existing mock data, including mock IDs.
+
+### Users and UUID identifiers
+
+`services/marketplace/user_orm.py` defines `users` with `id`, a required unique
+`username`, `created_at`, and `updated_at`. A user can publish multiple listings.
+Deleting a user referenced by a listing is rejected by the foreign key.
+All application tables use timezone-aware timestamps; SQLAlchemy updates
+`updated_at` when it emits updates.
+
+Primary keys use native PostgreSQL UUID storage. SQLAlchemy generates new IDs
+with Python's `uuid4()`, and database inserts that omit an ID use
+`gen_random_uuid()`, PostgreSQL's UUIDv4 generator. Publisher and region
+references must be supplied explicitly rather than generated independently.
+
+### Regions
+
+`services/marketplace/region_orm.py` defines `regions` with a UUIDv4 `id`,
+required `city` and `state_code`, optional `postal_code`, and `created_at` and
+`updated_at` timestamps. Postal codes are stored as text to preserve leading
+zeros. The ORM's `label` property derives a display label such as
+`Boston, MA, 02108`; the label is not stored separately.
+
+Multiple listings can share a region. A listing must reference an existing
+region, and deleting a referenced region is rejected. The mock API contract
+continues to use its existing numeric postal codes until its database response
+mapping is implemented.
+
+### Listing images
+
+`services/marketplace/listing_image_orm.py` defines `listing_images` with a
+UUIDv4 `id`, required `listing_id`, `url`, and integer `position`, plus
+`created_at` and `updated_at`. Positions start at zero and must be nonnegative
+and unique within each listing. Gaps in positions are allowed.
+
+`Listing.images` loads images in position order. The `cover_image` property
+returns the URL with the lowest position, or `None` for an empty image list.
+Load the image relationship before reading this property in async code, for
+example with SQLAlchemy's `selectinload(Listing.images)`.
+
+Deleting a listing deletes its image rows through the database foreign key's
+`ON DELETE CASCADE`. Removing an image from the ORM collection also deletes
+that row. These operations remove stored URLs; they do not delete externally
+hosted files. Listing endpoints continue to use their existing mock images.
+
+### Listing logistics
+
+`services/marketplace/listing_logistics_orm.py` defines `listing_logistics`
+with a UUIDv4 `id`, required `listing_id` and `method`, optional floating-point
+`max_distance_km`, and `created_at` and `updated_at` timestamps.
+
+A listing can offer multiple methods, with one row per method. Database
+constraints allow only `pickup`, `dropoff`, and `delivery`. Pickup requires
+`max_distance_km` to be null; dropoff and delivery require a positive, finite
+distance in kilometers. Zero, negative, infinite, and NaN distances are rejected.
+
+`Listing.logistics` is a collection; load it explicitly in async code with
+`selectinload(Listing.logistics)`. Removing a method from the ORM collection
+deletes that row. Deleting a listing also deletes its logistics rows through
+the database foreign key's `ON DELETE CASCADE`. Existing listings can have no
+logistics rows; this migration does not choose methods for them. Listing
+endpoints continue to use their existing mock logistics.
 
 ### Database migrations
 
@@ -262,6 +326,25 @@ same `PG*` settings as the connection check, with no credentials in
 `alembic.ini`. The initial revision, `0001_create_listings`, creates the core
 table, its three check constraints, and its listing-order index. It also
 records the applied revision in `alembic_version`.
+
+Revision `0002_users_uuid_ids` adds users, converts the three listing ID columns
+from text to UUID, gives listing IDs a UUIDv4 default, and adds the publisher
+foreign key. The application database is currently empty. Existing rows with
+legacy text IDs or publishers without matching users need a separate data
+migration before this revision can succeed; it does not invent users or replace
+existing IDs. A failed upgrade rolls back its schema changes.
+
+Revision `0003_create_regions` creates regions and links `listings.region_id`
+to `regions.id`. It adds no seed data. Existing listings, if any, require
+matching region records before the foreign key can be added.
+
+Revision `0004_create_listing_images` creates ordered listing images and their
+foreign key, position check, and unique constraint. It inserts no image data
+and preserves existing listings.
+
+Revision `0005_create_listing_logistics` adds logistics methods, a listing
+foreign key, uniqueness per listing and method, and method/distance checks.
+It inserts no data and preserves existing listings and their images.
 
 With the local database running, rebuild the backend to include migration
 files and apply pending migrations:
@@ -287,8 +370,13 @@ docker compose -f compose.yaml -f compose.local.yaml \
 For a future model change, use `alembic revision --autogenerate -m 'description'`
 inside the backend container and review the generated migration before applying
 it. The local source mount makes the generated file available on the host.
-The initial migration
-has a downgrade that drops `listings`, so downgrading removes its data.
+Downgrading `0005` drops logistics rows and their data, preserving listings.
+Downgrading `0004` drops listing images and their data, preserving listings.
+Downgrading `0003` removes the region foreign key and drops regions and their
+data, preserving listing region IDs. Downgrading `0002` drops users and their
+data, removes the publisher foreign key, and converts listing UUIDs back to
+text. The initial migration has a downgrade that drops `listings`, so
+downgrading to `base` removes all application tables' data.
 
 The normal backend test suite checks offline SQL generation. To additionally
 verify upgrades, database constraints, ORM consistency, and rollback against
@@ -299,8 +387,8 @@ RUN_DATABASE_TESTS=1 make test-backend
 ```
 
 Run that command from the repository root with PostgreSQL running. The
-integration test creates and
-removes its own temporary schema; it does not modify application tables.
+integration tests create and remove their own temporary schemas; they do not
+modify application tables.
 
 ### Compose settings
 
