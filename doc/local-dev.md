@@ -246,6 +246,22 @@ JavaScript origin, then:
 GOOGLE_CLIENT_ID=<client-id> make force-recreate marketplace
 ```
 
+### Reports and public profiles
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/reports` | Report a listing (sign-in needed; once per user per listing) |
+| `GET /api/users/{id}` | A user's public profile; it never includes the email |
+| `GET /api/users/{id}/listings` | That user's available listings, newest first |
+
+The listing page at `/listings/{id}` shows the photo gallery, location,
+logistics, the seller card and the report dialog; `/users/{id}` is the public
+profile. Seeded demo users have profiles too: with no Google name, a profile
+shows the `username`. Missing, banned, and malformed user IDs all return HTTP
+404. A report of a missing or unavailable listing returns 404, of your own
+listing 400, and a second report of the same listing 409. Deleting a listing
+deletes its reports.
+
 The first sign-in creates the user. Its `username` comes from the email, in the
 style of the seed users: `alice.smith@nyu.edu` becomes `alice_smith`, and a
 taken name gets `_2`, `_3`, and so on. Query and mapping logic lives in
@@ -270,7 +286,7 @@ services/marketplace/
 │   ├── api/
 │   │   ├── dependencies.py     # Request database session and error handling
 │   │   ├── auth.py             # Sign-in settings and the CurrentUser dependency
-│   │   └── routes/             # Listings, sign-in, and diagnostic endpoints
+│   │   └── routes/             # Listings, sign-in, users, reports, diagnostics
 │   ├── db/                     # Declarative base, sessions, connection CLI
 │   ├── models/                 # SQLAlchemy ORM models
 │   ├── schemas/                # Pydantic API response schemas
@@ -537,6 +553,10 @@ Revision `0007_users_sign_in` adds the sign-in columns to `users`, the unique
 Google ID constraint, the status check, and the email index. Existing users are
 preserved: they become `active`, unverified, and have no Google ID.
 
+Revision `0008_create_reports` adds listing reports with reporter and listing
+foreign keys, one report per user per listing, and reason and status checks.
+It inserts no data.
+
 With the local database running, rebuild the backend to include migration
 files and apply pending migrations:
 
@@ -561,6 +581,7 @@ docker compose -f compose.yaml -f compose.local.yaml \
 For a future model change, use `alembic revision --autogenerate -m 'description'`
 inside the backend container and review the generated migration before applying
 it. The local source mount makes the generated file available on the host.
+Downgrading `0008` drops reports and their data, preserving users and listings.
 Downgrading `0007` drops the sign-in columns and their data, preserving users.
 Downgrading `0006` removes the region uniqueness constraint, preserving regions.
 Downgrading `0005` drops logistics rows and their data, preserving listings.

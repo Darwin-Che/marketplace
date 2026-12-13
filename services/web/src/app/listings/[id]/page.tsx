@@ -1,5 +1,11 @@
-import Image from "next/image";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ListingActions } from "@/components/listing/listing-actions";
+import { ListingDescription } from "@/components/listing/listing-description";
+import { ListingFacts } from "@/components/listing/listing-facts";
+import { ListingGallery } from "@/components/listing/listing-gallery";
+import { MoreFromSeller } from "@/components/listing/more-from-seller";
+import { SellerCard } from "@/components/listing/seller-card";
 import { BackToListings } from "@/components/navigation/back-to-listings";
 import { RelativeTime } from "@/components/marketplace/relative-time";
 import { createMockListingsClient } from "@/lib/listings/mock-client";
@@ -20,29 +26,20 @@ export default async function ListingPage({
   const { id } = await params;
   const listing = await getListing(id);
   if (!listing) notFound();
+  // A listing without photos has an empty cover, and the gallery says so.
+  const photos = listing.images.length
+    ? listing.images
+    : [listing.cover_image].filter(Boolean);
 
   return (
     <>
       <BackToListings />
       <article className="grid gap-7 lg:grid-cols-2 lg:gap-12">
-        <div className="relative aspect-square overflow-hidden rounded-2xl bg-secondary">
-          {listing.cover_image ? (
-            <Image
-              src={listing.cover_image}
-              alt={listing.title}
-              fill
-              sizes="(min-width: 1024px) 540px, 100vw"
-              unoptimized
-              className="object-cover"
-            />
-          ) : (
-            <span className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-              No image
-            </span>
-          )}
-        </div>
+        <ListingGallery images={photos} title={listing.title} />
         <div className="py-2">
-          <h1 className="text-3xl font-bold tracking-tight">{listing.title}</h1>
+          <h1 className="text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">
+            {listing.title}
+          </h1>
           <p className="mt-4 text-2xl font-bold text-primary">
             {listing.price === 0
               ? "Free"
@@ -53,19 +50,25 @@ export default async function ListingPage({
                   minimumFractionDigits: 0,
                 }).format(listing.price)}
           </p>
-          <p className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span>{listing.publisher.name}</span>
-            <span aria-hidden="true">·</span>
-            <RelativeTime dateTime={listing.created_at} />
+          <p className="mt-2 text-sm text-muted-foreground">
+            Posted <RelativeTime dateTime={listing.created_at} />
           </p>
+          <ListingFacts listing={listing} />
+          <ListingActions
+            listingId={listing.id}
+            listingTitle={listing.title}
+            sellerId={listing.publisher.id}
+          />
+          <SellerCard seller={listing.publisher} />
           <div className="mt-8 border-t border-border pt-6">
             <h2 className="font-semibold">About this item</h2>
-            <p className="mt-3 whitespace-pre-wrap leading-relaxed text-muted-foreground">
-              {listing.description ?? "No description provided."}
-            </p>
+            <ListingDescription text={listing.description} />
           </div>
         </div>
       </article>
+      <Suspense fallback={null}>
+        <MoreFromSeller listing={listing} />
+      </Suspense>
     </>
   );
 }

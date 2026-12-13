@@ -1,6 +1,7 @@
 "use client";
 
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck, UserRound } from "lucide-react";
+import Link from "next/link";
 import { useEffect } from "react";
 import { UserAvatar } from "@/components/auth/user-avatar";
 import { goToSignIn, useCurrentUser } from "@/lib/auth/use-current-user";
@@ -59,6 +60,12 @@ export function AccountProfile() {
           <dd className="mt-1 font-medium">{user.username}</dd>
         </div>
       </dl>
+      <Link
+        href={`/users/${encodeURIComponent(user.id)}`}
+        className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        <UserRound size={18} aria-hidden="true" /> View my public profile
+      </Link>
     </div>
   );
 }
