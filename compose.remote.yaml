@@ -12,6 +12,9 @@ services:
       target: production
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      # Optional until sign-in goes live: without them sign-in answers HTTP 503.
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     restart: unless-stopped
     logging:
       driver: json-file

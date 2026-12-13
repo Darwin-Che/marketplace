@@ -1,5 +1,6 @@
 import { Plus, Store } from "lucide-react";
 import Link from "next/link";
+import { AccountMenu } from "@/components/auth/account-menu";
 import { SiteNavigation } from "@/components/navigation/site-navigation";
 
 export function SiteHeader() {
@@ -36,6 +37,8 @@ export function SiteHeader() {
         >
           <Plus size={18} aria-hidden="true" /> Publish
         </Link>
+
+        <AccountMenu />
       </div>
     </header>
   );
