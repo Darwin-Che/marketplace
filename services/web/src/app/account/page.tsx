@@ -10,7 +10,7 @@ export default function AccountPage() {
         Your account
       </h1>
       <p className="mt-2 text-muted-foreground">
-        Your profile, as other people on Marketplace see it.
+        Your account details. Only you can see your email.
       </p>
       <AccountProfile />
     </section>
