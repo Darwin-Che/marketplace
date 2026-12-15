@@ -32,6 +32,12 @@ RELATIONSHIPS = (
     selectinload(Listing.logistics),
 )
 
+# What the public may see: available listings whose seller is not banned.
+PUBLICLY_VISIBLE = (
+    Listing.status == "available",
+    Listing.publisher.has(User.status != "banned"),
+)
+
 
 class IdempotencyConflict(Exception):
     """The same publisher reused a key with different listing details."""
@@ -162,12 +168,12 @@ async def list_available_listings(
     session: AsyncSession, limit: int, offset: int
 ) -> ListingsResponse:
     total = await session.scalar(
-        select(func.count()).select_from(Listing).where(Listing.status == "available")
+        select(func.count()).select_from(Listing).where(*PUBLICLY_VISIBLE)
     )
     listings = (
         await session.scalars(
             select(Listing)
-            .where(Listing.status == "available")
+            .where(*PUBLICLY_VISIBLE)
             .options(*RELATIONSHIPS)
             .order_by(Listing.created_at.desc(), Listing.id.desc())
             .limit(limit)
@@ -186,7 +192,7 @@ async def list_available_listings_by_publisher(
     session: AsyncSession, publisher_id: UUID, limit: int, offset: int
 ) -> ListingsResponse:
     """One user's available listings, in the same order as the main list."""
-    mine = (Listing.publisher_id == publisher_id, Listing.status == "available")
+    mine = (Listing.publisher_id == publisher_id, *PUBLICLY_VISIBLE)
     total = await session.scalar(select(func.count()).select_from(Listing).where(*mine))
     listings = (
         await session.scalars(
@@ -211,7 +217,7 @@ async def find_available_listing(
 ) -> ListingResponse | None:
     listing = await session.scalar(
         select(Listing)
-        .where(Listing.id == listing_id, Listing.status == "available")
+        .where(Listing.id == listing_id, *PUBLICLY_VISIBLE)
         .options(*RELATIONSHIPS)
     )
     return listing_response(listing) if listing is not None else None

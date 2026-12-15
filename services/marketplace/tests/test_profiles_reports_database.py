@@ -161,6 +161,43 @@ class ProfilesAndReportsDatabaseTests(unittest.IsolatedAsyncioTestCase):
                     404,
                 )
 
+    async def test_banned_sellers_listings_are_hidden_until_the_ban_is_lifted(self):
+        listing = self.fixtures[0].data
+        theirs = {
+            str(item.data.id)
+            for item in self.fixtures
+            if item.data.publisher_id == listing.publisher_id
+        }
+        await self.sign_in()
+
+        async def set_status(status):
+            async with self.engine.begin() as connection:
+                await connection.execute(
+                    update(User)
+                    .where(User.id == listing.publisher_id)
+                    .values(status=status)
+                )
+
+        async def public_listings():
+            return (await self.client.get("/listings?limit=100")).json()
+
+        before = await public_listings()
+        self.assertLessEqual(theirs, {item["id"] for item in before["items"]})
+
+        await set_status("banned")
+        page = await public_listings()
+        self.assertTrue(theirs.isdisjoint(item["id"] for item in page["items"]))
+        self.assertEqual(page["total"], before["total"] - len(theirs))
+        detail = await self.client.get(f"/listings/{listing.id}")
+        self.assertEqual(detail.status_code, 404)
+        report = await self.client.post(
+            "/reports", json={"listing_id": str(listing.id), "reason": "scam"}
+        )
+        self.assertEqual(report.status_code, 404)
+
+        await set_status("active")
+        self.assertEqual(await public_listings(), before)
+
     async def test_report_once_then_conflict_and_other_rejections(self):
         listing = self.fixtures[0].data
         body = {"listing_id": str(listing.id), "reason": "scam", "note": " Fake. "}
