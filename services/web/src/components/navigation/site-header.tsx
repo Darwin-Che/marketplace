@@ -5,7 +5,9 @@ import { SiteNavigation } from "@/components/navigation/site-navigation";
 
 export function SiteHeader() {
   return (
-    <header className="border-b border-border bg-background/95 backdrop-blur-sm">
+    // backdrop-blur gives the header its own layer, so the z-index has to be here:
+    // without it, page content such as listing cards covers the account menu.
+    <header className="relative z-30 border-b border-border bg-background/95 backdrop-blur-sm">
       {/**
        * The “Skip to content” link is normally offscreen and becomes visible when focused with the keyboard. It targets the layout’s <main id="main-content">, allowing users to bypass the navigation. Links also have visible keyboard-focus outlines, and decorative icons are hidden from screen readers.
        */}
