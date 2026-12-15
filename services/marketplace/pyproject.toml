@@ -1,6 +1,8 @@
 [tool.ruff]
 target-version = "py313"
 line-length = 88
+# Lets import sorting treat test helpers such as tests/fakes.py as local modules.
+src = [".", "tests"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]

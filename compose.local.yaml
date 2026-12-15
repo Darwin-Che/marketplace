@@ -15,6 +15,12 @@ services:
       target: development
     environment:
       PGPASSWORD: marketplace-local
+      # Sign-in for local development only. Remote deployments must set their
+      # own AUTH_JWT_SECRET and GOOGLE_CLIENT_ID and keep AUTH_DEV_LOGIN off.
+      AUTH_JWT_SECRET: local-development-only-session-secret
+      AUTH_COOKIE_SECURE: "false"
+      AUTH_DEV_LOGIN: "true"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       PYTHONDONTWRITEBYTECODE: "1"
       RUFF_CACHE_DIR: /tmp/marketplace-ruff-cache
     volumes:

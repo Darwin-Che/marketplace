@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0006_regions_unique_location"
+HEAD = "0007_users_sign_in"
 
 
 def run_command(connection, operation, *args):

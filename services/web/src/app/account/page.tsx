@@ -1,10 +1,18 @@
-import { PagePreview } from "@/components/marketplace/page-preview";
+import { AccountProfile } from "@/components/auth/account-profile";
 
 export default function AccountPage() {
   return (
-    <PagePreview
-      title="Account"
-      description="Your profile and account preferences, in one place."
-    />
+    <section aria-labelledby="account-title" className="max-w-2xl">
+      <h1
+        id="account-title"
+        className="text-2xl font-bold tracking-tight sm:text-3xl"
+      >
+        Your account
+      </h1>
+      <p className="mt-2 text-muted-foreground">
+        Your account details. Only you can see your email.
+      </p>
+      <AccountProfile />
+    </section>
   );
 }

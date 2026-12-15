@@ -218,6 +218,43 @@ make test-backend
 The tests run in process with FastAPI's HTTP test client inside the existing
 backend container. The default unit suite does not connect to PostgreSQL.
 
+## Sign-in
+
+The backend signs users in with Google and keeps them signed in with its own
+JWT. Web pages receive it in an httpOnly `mp_session` cookie; Android and other
+API clients send it as `Authorization: Bearer <token>`. A route that needs
+sign-in adds a `user: CurrentUser` parameter from `app/api/auth.py`.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/auth/config` | Which sign-in options this server offers |
+| `POST /api/auth/google` | Verify a Google ID token, find or create the user, start a session |
+| `POST /api/auth/dev-login` | Local only: sign in as any email without Google |
+| `POST /api/auth/logout` | Clear the session cookie |
+| `GET /api/users/me` | The signed-in user, or 401 |
+
+After `make local` and `make db-migrate`, open http://localhost:8080/signin.
+`compose.local.yaml` turns on the development sign-in form, so no Google setup
+is needed to try it. After signing in, the top bar shows the account menu and
+http://localhost:8080/account shows the profile; signed-out visitors to
+`/account` are sent to sign in first. An account with a `.edu` address gets the
+verified-student badge. To test the real Google button, create a Web OAuth
+client ID in Google Cloud with `http://localhost:8080` as an authorized
+JavaScript origin, then:
+
+```sh
+GOOGLE_CLIENT_ID=<client-id> make force-recreate marketplace
+```
+
+The first sign-in creates the user. Its `username` comes from the email, in the
+style of the seed users: `alice.smith@nyu.edu` becomes `alice_smith`, and a
+taken name gets `_2`, `_3`, and so on. Query and mapping logic lives in
+`services/marketplace/app/repositories/users.py`.
+
+Remote deployments need `AUTH_JWT_SECRET` (at least 32 random characters) and
+`GOOGLE_CLIENT_ID`; until they are set, sign-in answers HTTP 503 and everything
+else keeps working. Never turn on `AUTH_DEV_LOGIN` remotely.
+
 ## Configuration
 
 ### Backend package layout
@@ -229,9 +266,11 @@ explicit seed commands, and tests:
 services/marketplace/
 ├── app/
 │   ├── main.py                 # FastAPI assembly and lifespan
+│   ├── auth_tokens.py          # Sign-in settings, session JWTs, Google ID token checks
 │   ├── api/
 │   │   ├── dependencies.py     # Request database session and error handling
-│   │   └── routes/             # Listings and diagnostic endpoints
+│   │   ├── auth.py             # Sign-in settings and the CurrentUser dependency
+│   │   └── routes/             # Listings, sign-in, and diagnostic endpoints
 │   ├── db/                     # Declarative base, sessions, connection CLI
 │   ├── models/                 # SQLAlchemy ORM models
 │   ├── schemas/                # Pydantic API response schemas
@@ -301,6 +340,9 @@ exposing the ORM models directly.
 
 `services/marketplace/app/models/user.py` defines `users` with `id`, a required unique
 `username`, `created_at`, and `updated_at`. A user can publish multiple listings.
+Sign-in adds `google_sub` (unique), `email`, `name`, `avatar_url`, `status`
+(`active` or `banned`), `edu_verified`, and `last_login_at`. Seeded demo users
+never sign in, so the Google ID, email, name, and avatar stay null for them.
 Deleting a user referenced by a listing is rejected by the foreign key.
 All application tables use timezone-aware timestamps; SQLAlchemy updates
 `updated_at` when it emits updates.
@@ -491,6 +533,10 @@ unique, treating null postal codes as equal for city-only rows. If an older
 database has duplicate region keys, resolve those duplicates and their listing
 references before applying this constraint; the migration does not delete data.
 
+Revision `0007_users_sign_in` adds the sign-in columns to `users`, the unique
+Google ID constraint, the status check, and the email index. Existing users are
+preserved: they become `active`, unverified, and have no Google ID.
+
 With the local database running, rebuild the backend to include migration
 files and apply pending migrations:
 
@@ -515,6 +561,7 @@ docker compose -f compose.yaml -f compose.local.yaml \
 For a future model change, use `alembic revision --autogenerate -m 'description'`
 inside the backend container and review the generated migration before applying
 it. The local source mount makes the generated file available on the host.
+Downgrading `0007` drops the sign-in columns and their data, preserving users.
 Downgrading `0006` removes the region uniqueness constraint, preserving regions.
 Downgrading `0005` drops logistics rows and their data, preserving listings.
 Downgrading `0004` drops listing images and their data, preserving listings.
