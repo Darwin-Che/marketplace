@@ -26,6 +26,11 @@ class DevSignInRequest(BaseModel):
     name: str | None = Field(default=None, max_length=80)
 
 
+class SeedSignInRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=254)
+    passcode: str = Field(min_length=1, max_length=254)
+
+
 class SignInResponse(BaseModel):
     user: UserProfile
     # Web pages use the cookie; Android and other clients send this token
@@ -39,3 +44,4 @@ class SignInResponse(BaseModel):
 class AuthConfig(BaseModel):
     google_client_id: str | None
     dev_login_enabled: bool
+    seed_login_enabled: bool

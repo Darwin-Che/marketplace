@@ -8,7 +8,7 @@ For development on your own computer, see [the local development guide](local-de
 
 Shared configuration is fixed in `compose.yaml`; VM-specific behavior lives
 in `compose.remote.yaml`. Only the remote override uses `${...}` substitution,
-for `CADDY_PUBLIC_ADDRESS` and `POSTGRES_PASSWORD`, loaded from the protected
+for the hostname, database password, and optional sign-in settings, loaded from the protected
 `/etc/marketplace/remote.env` file. Image versions, database name and username,
 and the internal backend URL are fixed in Compose.
 
@@ -533,6 +533,45 @@ match its TLS certificate. Configure Google OAuth's authorized JavaScript origin
 as `https://flagcampmarketplace.duckdns.org` if using browser-based sign-in.
 For redirect-based OAuth, register the app's exact HTTPS callback URL under this
 hostname as an authorized redirect URI.
+
+## Seeded-account sign-in for remote development
+
+After deploying the revision containing migration `0008_seed_credentials`, edit
+`/etc/marketplace/remote.env` and set:
+
+```dotenv
+AUTH_SEED_LOGIN=true
+AUTH_JWT_SECRET=YOUR_EXISTING_SESSION_SECRET
+```
+
+Use an existing `AUTH_JWT_SECRET`, or generate one with `openssl rand -hex 32`.
+Do not enable `AUTH_DEV_LOGIN`: that separate option allows passwordless login.
+Apply the environment change, then seed the users using the deployed image:
+
+```sh
+sudo systemctl start marketplace-reconcile.service
+cd /opt/marketplace/repository
+sudo -u marketplace make db-seed-users-remote
+```
+
+The reconciler applies migrations before starting the updated application.
+Read the generated passcodes over SSH or through your authenticated database
+client; they are not printed during seeding:
+
+```sh
+sudo -u marketplace docker compose \
+  --env-file /etc/marketplace/remote.env \
+  -f compose.yaml -f compose.remote.yaml exec postgres \
+  psql -U marketplace -d marketplace -c \
+  'SELECT u.username, c.passcode FROM seed_credentials c JOIN users u ON u.id = c.user_id ORDER BY u.username;'
+```
+
+Use **Demo account sign-in** at `/signin`. Each selected user's passcode is a
+random six-letter lowercase string and is replaced on every user seed run.
+The separate `seed_credentials` table stores plaintext passcodes for direct SQL
+editing. Passcode changes apply to new logins; existing sessions remain valid.
+No rate limiting is implemented yet. Set `AUTH_SEED_LOGIN=false` and reconcile
+to disable new seeded-account logins.
 
 ## Deploy a revision for remote verification
 

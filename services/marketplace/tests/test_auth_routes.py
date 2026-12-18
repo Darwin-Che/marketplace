@@ -1,9 +1,11 @@
 from dataclasses import replace
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
 from app import main as api
+from app.api.routes import auth as auth_routes
 from app.auth_tokens import (
     SESSION_COOKIE,
     GoogleUnavailableError,
@@ -25,7 +27,11 @@ class AuthRouteTests(SignInTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             response.json(),
-            {"google_client_id": "test-client", "dev_login_enabled": False},
+            {
+                "google_client_id": "test-client",
+                "dev_login_enabled": False,
+                "seed_login_enabled": False,
+            },
         )
 
     def test_first_google_sign_in_creates_user_and_sets_cookie(self):
@@ -142,3 +148,85 @@ class AuthRouteTests(SignInTestCase):
         self.settings = replace(self.settings, dev_login_enabled=True)
         response = self.client.post("/auth/dev-login", json={"email": "nope"})
         self.assertEqual(response.status_code, 422)
+
+
+class SeedLoginRouteTests(SignInTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client = self.enterContext(TestClient(api.app))
+        self.lookup = self.enterContext(
+            patch.object(auth_routes, "find_seed_user", new_callable=AsyncMock)
+        )
+        self.lookup.return_value = None
+
+    def sign_in(self):
+        return self.client.post("/auth/google", json={"id_token": GOOD_TOKEN})
+
+    def seed_sign_in(self, **values):
+        return self.client.post(
+            "/auth/seed-login",
+            json={"username": "alex_morgan", "passcode": "aBcDef"} | values,
+        )
+
+    def test_seed_login_is_disabled_even_with_dev_login_enabled(self):
+        self.settings = replace(self.settings, dev_login_enabled=True)
+        response = self.seed_sign_in()
+        self.assertEqual(response.status_code, 404)
+        self.lookup.assert_not_awaited()
+        self.assertNotIn("set-cookie", response.headers)
+
+    def test_seed_flag_does_not_enable_passwordless_login(self):
+        self.settings = replace(self.settings, seed_login_enabled=True)
+        self.assertTrue(self.client.get("/auth/config").json()["seed_login_enabled"])
+        self.assertEqual(
+            self.client.post("/auth/dev-login", json={"email": "a@b.edu"}).status_code,
+            404,
+        )
+
+    def test_unknown_user_or_wrong_passcode_gets_no_session(self):
+        self.settings = replace(self.settings, seed_login_enabled=True)
+        for values in ({"username": "missing"}, {"passcode": "wrong"}):
+            response = self.seed_sign_in(**values)
+            self.assertEqual(response.status_code, 401)
+            self.assertEqual(response.json()["detail"], "Invalid username or passcode")
+            self.assertNotIn("set-cookie", response.headers)
+        self.assertEqual(self.users.users, {})
+        self.session.commit.assert_not_awaited()
+
+    def test_seed_login_uses_existing_user_and_same_session(self):
+        user_id = self.sign_in().json()["user"]["id"]
+        user = next(iter(self.users.users.values()))
+        self.client.cookies.clear()
+        self.settings = replace(self.settings, seed_login_enabled=True)
+        self.lookup.return_value = user
+        response = self.seed_sign_in()
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["is_new_user"])
+        self.assertEqual(response.json()["user"]["id"], user_id)
+        self.assertIn("HttpOnly", response.headers["set-cookie"])
+        self.assertNotIn("passcode", response.text)
+        self.assertEqual(self.client.get("/users/me").json()["id"], user_id)
+        self.assertEqual(len(self.users.users), 1)
+        self.lookup.assert_awaited_once_with(self.session, "alex_morgan", "aBcDef")
+        self.session.commit.assert_awaited_once()
+
+    def test_banned_seed_user_cannot_sign_in(self):
+        user_id = self.sign_in().json()["user"]["id"]
+        self.users.ban(user_id)
+        self.client.cookies.clear()
+        self.settings = replace(self.settings, seed_login_enabled=True)
+        self.lookup.return_value = next(iter(self.users.users.values()))
+        response = self.seed_sign_in()
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn("set-cookie", response.headers)
+        self.session.commit.assert_not_awaited()
+
+    def test_seed_login_requires_a_session_secret(self):
+        self.sign_in()
+        self.client.cookies.clear()
+        self.settings = replace(self.settings, seed_login_enabled=True, jwt_secret=None)
+        self.lookup.return_value = next(iter(self.users.users.values()))
+        response = self.seed_sign_in()
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("set-cookie", response.headers)
+        self.session.commit.assert_not_awaited()

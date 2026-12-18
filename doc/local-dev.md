@@ -230,6 +230,7 @@ sign-in adds a `user: CurrentUser` parameter from `app/api/auth.py`.
 | `GET /api/auth/config` | Which sign-in options this server offers |
 | `POST /api/auth/google` | Verify a Google ID token, find or create the user, start a session |
 | `POST /api/auth/dev-login` | Local only: sign in as any email without Google |
+| `POST /api/auth/seed-login` | Sign in as an existing seeded user with username and passcode |
 | `POST /api/auth/logout` | Clear the session cookie |
 | `GET /api/users/me` | The signed-in user, or 401 |
 
@@ -239,11 +240,11 @@ is needed to try it. After signing in, the top bar shows the account menu and
 http://localhost:8080/account shows the profile; signed-out visitors to
 `/account` are sent to sign in first. An account with a `.edu` address gets the
 verified-student badge. To test the real Google button, create a Web OAuth
-client ID in Google Cloud with `http://localhost:8080` as an authorized
-JavaScript origin, then:
+client ID in Google Cloud with `http://localhost` and `http://localhost:8080` as
+authorized JavaScript origins. Set `GOOGLE_CLIENT_ID` in `compose.local.yaml`, then:
 
 ```sh
-GOOGLE_CLIENT_ID=<client-id> make force-recreate marketplace
+make force-recreate marketplace
 ```
 
 The first sign-in creates the user. Its `username` comes from the email, in the
@@ -251,9 +252,28 @@ style of the seed users: `alice.smith@nyu.edu` becomes `alice_smith`, and a
 taken name gets `_2`, `_3`, and so on. Query and mapping logic lives in
 `services/marketplace/app/repositories/users.py`.
 
-Remote deployments need `AUTH_JWT_SECRET` (at least 32 random characters) and
-`GOOGLE_CLIENT_ID`; until they are set, sign-in answers HTTP 503 and everything
-else keeps working. Never turn on `AUTH_DEV_LOGIN` remotely.
+Remote Google sign-in needs `AUTH_JWT_SECRET` (at least 32 random characters)
+and `GOOGLE_CLIENT_ID`; until they are set, Google sign-in answers HTTP 503.
+Seeded-account sign-in needs the session secret but does not need Google
+credentials. Never turn on `AUTH_DEV_LOGIN` remotely.
+
+### Sign in as a seeded user
+
+Local Compose also sets `AUTH_SEED_LOGIN=true`, independently of Google and
+passwordless development login. Run `make db-migrate` and `make db-seed-users`,
+then read the passcodes from your local database:
+
+```sh
+make print-seed-passcode
+```
+
+At `/signin`, use **Demo account sign-in** with one of these usernames and its
+case-sensitive passcode. Each user seed run replaces the selected users'
+passcodes with new six-letter lowercase random strings. The separate `seed_credentials`
+table stores them in plaintext, and you can edit them directly with SQL. No
+Google profile is required or created. User IDs and listing ownership remain
+unchanged. Passcodes are never exposed through `/api/auth/config` or profiles.
+See the [user seed guide](../services/marketplace/seeds/data/users/README.md).
 
 ## Configuration
 

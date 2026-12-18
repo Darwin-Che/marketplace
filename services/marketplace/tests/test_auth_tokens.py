@@ -34,6 +34,7 @@ class AuthSettingsTests(unittest.TestCase):
         self.assertEqual(config.session_ttl, timedelta(days=7))
         self.assertTrue(config.cookie_secure)
         self.assertFalse(config.dev_login_enabled)
+        self.assertFalse(config.seed_login_enabled)
 
     def test_reads_local_development_values(self):
         env = {
@@ -42,6 +43,7 @@ class AuthSettingsTests(unittest.TestCase):
             "AUTH_SESSION_DAYS": "3",
             "AUTH_COOKIE_SECURE": "false",
             "AUTH_DEV_LOGIN": "true",
+            "AUTH_SEED_LOGIN": "true",
         }
         with patch.dict(os.environ, env, clear=True):
             config = AuthSettings.from_env()
@@ -50,6 +52,7 @@ class AuthSettingsTests(unittest.TestCase):
         self.assertEqual(config.session_ttl, timedelta(days=3))
         self.assertFalse(config.cookie_secure)
         self.assertTrue(config.dev_login_enabled)
+        self.assertTrue(config.seed_login_enabled)
 
     def test_invalid_session_days_are_rejected(self):
         for days in ("abc", "0", "-1"):

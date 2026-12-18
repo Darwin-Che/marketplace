@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0007_users_sign_in"
+HEAD = "0008_seed_credentials"
 
 
 def run_command(connection, operation, *args):
@@ -49,6 +49,11 @@ class MigrationSQLTests(unittest.TestCase):
         self.assertIn("ck_listings_price_nonnegative", sql)
         self.assertIn("created_at DESC, id DESC", sql)
         self.assertIn("CREATE TABLE users", sql)
+        self.assertIn("CREATE TABLE seed_credentials", sql)
+        self.assertIn("passcode TEXT NOT NULL", sql)
+        self.assertIn(
+            "FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE", sql
+        )
         self.assertIn("id UUID DEFAULT gen_random_uuid() NOT NULL", sql)
         self.assertIn("UNIQUE (username)", sql)
         self.assertIn("FOREIGN KEY(publisher_id) REFERENCES users (id)", sql)

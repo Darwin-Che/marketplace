@@ -1,12 +1,14 @@
 """PostgreSQL user reads and writes, and mapping to the public API response."""
 
 import re
+import secrets
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth_tokens import GoogleProfile
+from app.models.seed_credential import SeedCredential
 from app.models.user import User
 from app.schemas.user import UserProfile
 
@@ -88,3 +90,22 @@ async def sign_in_user(
 
 async def find_user(session: AsyncSession, user_id: UUID) -> User | None:
     return await session.get(User, user_id)
+
+
+async def find_seed_user(
+    session: AsyncSession, username: str, passcode: str
+) -> User | None:
+    """Authenticate only accounts explicitly provisioned by the user seeder."""
+    row = (
+        await session.execute(
+            select(User, SeedCredential.passcode)
+            .join(SeedCredential, SeedCredential.user_id == User.id)
+            .where(User.username == username)
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    user, expected = row
+    if not secrets.compare_digest(passcode.encode(), expected.encode()):
+        return None
+    return user

@@ -7,7 +7,7 @@ from uuid import uuid4
 from alembic import command
 from alembic.config import Config
 from httpx2 import ASGITransport, AsyncClient
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 
@@ -19,9 +19,11 @@ from app.db.session import (
     create_session_factory,
     database_url,
 )
+from app.models.seed_credential import SeedCredential
 from app.models.user import User
-from app.repositories.users import find_user, sign_in_user
+from app.repositories.users import find_seed_user, find_user, sign_in_user
 from fakes import make_settings
+from seeds.users import read_users, seed_users
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -107,6 +109,101 @@ class UsersDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(third.username, "alice_smith_3")
         self.assertTrue(second.edu_verified)
         self.assertFalse(third.edu_verified)
+
+    async def test_seed_passcodes_rotate_and_database_edits_take_effect(self):
+        fixtures = read_users(BACKEND_DIR / "seeds/data/users")
+        with patch("seeds.users.secrets.choice", return_value="a"):
+            await seed_users(self.engine, fixtures)
+        fixture = fixtures[0].data
+        async with self.sessions() as session:
+            codes = (await session.scalars(select(SeedCredential))).all()
+            self.assertEqual(len(codes), len(fixtures))
+            self.assertTrue(all(code.passcode == "aaaaaa" for code in codes))
+            user = await find_seed_user(session, fixture.username, "aaaaaa")
+            self.assertEqual(user.id, fixture.id)
+            self.assertIsNone(user.google_sub)
+            self.assertIsNone(user.email)
+            self.assertIsNone(await find_seed_user(session, fixture.username, "AAAAAA"))
+            self.assertIsNone(await find_seed_user(session, "missing", "aaaaaa"))
+
+        # A regular Google user has no entry in the passcode table.
+        async with self.sessions() as session:
+            regular, _ = await sign_in_user(session, google_profile())
+            self.assertIsNone(await find_seed_user(session, regular.username, "aaaaaa"))
+
+        async with self.engine.begin() as connection:
+            await connection.execute(
+                update(SeedCredential)
+                .where(SeedCredential.user_id == fixture.id)
+                .values(passcode="manual-edit")
+            )
+        async with self.sessions() as session:
+            self.assertIsNone(await find_seed_user(session, fixture.username, "aaaaaa"))
+            self.assertIsNotNone(
+                await find_seed_user(session, fixture.username, "manual-edit")
+            )
+
+        with patch("seeds.users.secrets.choice", return_value="b"):
+            await seed_users(self.engine, [fixtures[0]])
+        async with self.sessions() as session:
+            self.assertIsNone(
+                await find_seed_user(session, fixture.username, "manual-edit")
+            )
+            self.assertEqual(
+                (await find_seed_user(session, fixture.username, "bbbbbb")).id,
+                fixture.id,
+            )
+            other = fixtures[1].data
+            self.assertIsNotNone(
+                await find_seed_user(session, other.username, "aaaaaa")
+            )
+            self.assertEqual(await session.scalar(select(func.count(User.id))), 7)
+
+        # Deleting a seed user removes their credential without leaving an orphan.
+        async with self.engine.begin() as connection:
+            await connection.execute(delete(User).where(User.id == fixture.id))
+        async with self.sessions() as session:
+            self.assertIsNone(await session.get(SeedCredential, fixture.id))
+
+    async def test_seed_login_api_preserves_seeded_identity_and_profile(self):
+        fixtures = read_users(BACKEND_DIR / "seeds/data/users")
+        await seed_users(self.engine, fixtures)
+        fixture = fixtures[0].data
+        async with self.sessions() as session:
+            passcode = (await session.get(SeedCredential, fixture.id)).passcode
+        self.assertRegex(passcode, r"^[a-z]{6}$")
+        self.enterContext(
+            patch.object(api, "create_database_engine", return_value=self.engine)
+        )
+        api.app.dependency_overrides[get_auth_settings] = lambda: make_settings(
+            seed_login_enabled=True, google_client_id=None
+        )
+        self.addCleanup(api.app.dependency_overrides.clear)
+        await self.enterAsyncContext(api.lifespan(api.app))
+        client = await self.enterAsyncContext(
+            AsyncClient(transport=ASGITransport(app=api.app), base_url="http://test")
+        )
+        response = await client.post(
+            "/auth/seed-login",
+            json={"username": fixture.username, "passcode": passcode},
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["user"]["id"], str(fixture.id))
+        self.assertEqual(body["user"]["username"], fixture.username)
+        self.assertEqual(body["user"]["email"], "")
+        self.assertFalse(body["is_new_user"])
+        self.assertNotIn("passcode", response.text)
+        me = await client.get(
+            "/users/me", headers={"Authorization": f"Bearer {body['access_token']}"}
+        )
+        self.assertEqual(me.status_code, 200)
+        self.assertEqual(me.json()["id"], str(fixture.id))
+        async with self.sessions() as session:
+            user = await session.get(User, fixture.id)
+            self.assertIsNotNone(user.last_login_at)
+            self.assertIsNone(user.google_sub)
+            self.assertEqual(await session.scalar(select(func.count(User.id))), 6)
 
     async def test_dev_sign_in_then_me_through_the_api(self):
         self.enterContext(

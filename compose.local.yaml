@@ -20,6 +20,7 @@ services:
       AUTH_JWT_SECRET: local-development-only-session-secret
       AUTH_COOKIE_SECURE: "false"
       AUTH_DEV_LOGIN: "true"
+      AUTH_SEED_LOGIN: "true"
       GOOGLE_CLIENT_ID: 215965082189-tq21t6ino04tf2tk5r5udgu0u1te6gmu.apps.googleusercontent.com
       PYTHONDONTWRITEBYTECODE: "1"
       RUFF_CACHE_DIR: /tmp/marketplace-ruff-cache

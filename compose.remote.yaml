@@ -15,6 +15,7 @@ services:
       # Optional until sign-in goes live: without them sign-in answers HTTP 503.
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      AUTH_SEED_LOGIN: ${AUTH_SEED_LOGIN:-false}
     restart: unless-stopped
     logging:
       driver: json-file

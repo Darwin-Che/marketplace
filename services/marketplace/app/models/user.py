@@ -36,8 +36,8 @@ class User(Base):
     )
     username: Mapped[str] = mapped_column(Text)
 
-    # Filled in by sign-in. Seeded demo users never sign in, so for them the
-    # Google ID, email, name and avatar stay empty.
+    # Filled in by Google or local email sign-in. Seeded demo accounts use
+    # separate passcodes, so their Google ID and profile fields can stay empty.
     google_sub: Mapped[str | None] = mapped_column(Text)
     email: Mapped[str | None] = mapped_column(Text)
     name: Mapped[str | None] = mapped_column(Text)

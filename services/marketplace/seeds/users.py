@@ -1,11 +1,15 @@
 """Import demo users with `python -m seeds.users`."""
 
+import secrets
+import string
 from pathlib import Path
 
 from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.session import create_session_factory
+from app.models.seed_credential import SeedCredential
 from app.models.user import User
 from seeds.cli import ImportResult, run_cli
 from seeds.fixtures import Fixture, UserFixture, read_fixtures
@@ -63,6 +67,27 @@ async def seed_users(
                 result.updated += 1
             else:
                 result.unchanged += 1
+        await session.flush()
+        # Rotate every selected user's passcode on each seed run. Do not print
+        # passcodes: developers read or edit them through database access.
+        if fixtures:
+            credentials = insert(SeedCredential).values(
+                [
+                    {
+                        "user_id": fixture.data.id,
+                        "passcode": "".join(
+                            secrets.choice(string.ascii_lowercase) for _ in range(6)
+                        ),
+                    }
+                    for fixture in fixtures
+                ]
+            )
+            await session.execute(
+                credentials.on_conflict_do_update(
+                    index_elements=[SeedCredential.user_id],
+                    set_={"passcode": credentials.excluded.passcode},
+                )
+            )
     return result
 
 
