@@ -1,57 +1,51 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
-import type { Listing, Logistics, region } from "@/lib/api";
-import { FieldError, fieldClass } from "@/components/publish/form-fields";
+import { useRef, useState, type FormEvent, type SetStateAction } from "react";
+import type { Listing } from "@/lib/api";
+import { ListingDetailsFields } from "@/components/publish/listing-details-fields";
+import { PriceQuantityFields } from "@/components/publish/price-quantity-fields";
 import { ListingCreatedPreview } from "@/components/publish/listing-created-preview";
 import { LogisticsFields } from "@/components/publish/logistics-fields";
 import { RegionPicker } from "@/components/publish/region-picker";
-import { createListing, ListingRequestError } from "@/lib/create-listing";
 import {
-  DESCRIPTION_LIMIT,
-  limitUnicode,
+  createListingSubmitter,
+  ListingRequestError,
+} from "@/lib/create-listing";
+import {
+  createEmptyDraft,
   prepareListing,
-  TITLE_LIMIT,
-  unicodeLength,
-  type DistanceMethod,
+  type ListingDraft,
   type DraftErrors,
 } from "@/lib/publish-listing";
 
 export function PublishForm() {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [price, setPrice] = useState("");
-  const [quantity, setQuantity] = useState("");
-  const [selectedRegion, setSelectedRegion] = useState<region | null>(null);
-  const [methods, setMethods] = useState<Logistics["method"][]>([]);
-  const [distances, setDistances] = useState<Record<DistanceMethod, string>>({
-    dropoff: "",
-    delivery: "",
-  });
-  const [hidden, setHidden] = useState(false);
+  const [draft, setDraft] = useState(createEmptyDraft);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState<Listing | null>(null);
-  const submittingRef = useRef(false);
+  const submitterRef = useRef<ReturnType<typeof createListingSubmitter> | null>(
+    null,
+  );
   const formRef = useRef<HTMLFormElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
 
+  function updateDraft<K extends keyof ListingDraft>(
+    field: K,
+    value: SetStateAction<ListingDraft[K]>,
+  ) {
+    setDraft((current) => ({
+      ...current,
+      [field]: typeof value === "function" ? value(current[field]) : value,
+    }));
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submittingRef.current) return;
+    if (submitting) return;
     setSubmitError("");
-    const result = prepareListing({
-      title,
-      description,
-      price,
-      quantity,
-      region: selectedRegion,
-      methods,
-      distances,
-      hidden,
-    });
+    const result = prepareListing(draft);
     const validationErrors: DraftErrors = { ...result.errors };
     for (const field of [
       "price",
@@ -65,7 +59,7 @@ export function PublishForm() {
       if (input?.validity.badInput)
         validationErrors[field] = "Enter a valid number.";
     }
-    setTitle(title.trim());
+    updateDraft("title", draft.title.trim());
     if (Object.keys(validationErrors).length || !result.data) {
       setErrors(validationErrors);
       requestAnimationFrame(() =>
@@ -76,10 +70,10 @@ export function PublishForm() {
       return;
     }
     setErrors({});
-    submittingRef.current = true;
     setSubmitting(true);
     try {
-      const response = await createListing(result.data);
+      submitterRef.current ??= createListingSubmitter();
+      const response = await submitterRef.current(result.data);
       setCreated(response);
       requestAnimationFrame(() => {
         successRef.current?.focus();
@@ -103,21 +97,14 @@ export function PublishForm() {
         );
       }
     } finally {
-      submittingRef.current = false;
       setSubmitting(false);
     }
   }
 
   function reset() {
+    submitterRef.current = null;
     setCreated(null);
-    setTitle("");
-    setDescription("");
-    setPrice("");
-    setQuantity("");
-    setSelectedRegion(null);
-    setMethods([]);
-    setDistances({ dropoff: "", delivery: "" });
-    setHidden(false);
+    setDraft(createEmptyDraft());
     setErrors({});
     setSubmitError("");
     requestAnimationFrame(() =>
@@ -140,156 +127,31 @@ export function PublishForm() {
           className="space-y-7 rounded-2xl border border-border bg-card p-5 disabled:opacity-70 sm:p-8"
         >
           <legend className="sr-only">Listing details</legend>
-          <div>
-            <div className="flex items-baseline justify-between gap-3">
-              <label htmlFor="listing-title" className="text-sm font-semibold">
-                Title{" "}
-                <span className="font-normal text-muted-foreground">
-                  (required)
-                </span>
-              </label>
-              <span id="title-count" className="text-xs text-muted-foreground">
-                {unicodeLength(title)} / {TITLE_LIMIT}
-              </span>
-            </div>
-            <input
-              id="listing-title"
-              name="title"
-              type="text"
-              required
-              value={title}
-              onChange={(event) =>
-                setTitle(
-                  (event.nativeEvent as InputEvent).isComposing
-                    ? event.target.value
-                    : limitUnicode(event.target.value, TITLE_LIMIT),
-                )
-              }
-              onCompositionEnd={(event) =>
-                setTitle(limitUnicode(event.currentTarget.value, TITLE_LIMIT))
-              }
-              onBlur={() => setTitle((value) => value.trim())}
-              placeholder="What are you selling?"
-              aria-invalid={!!errors.title}
-              aria-describedby={`title-count${errors.title ? " title-error" : ""}`}
-              className={fieldClass}
-            />
-            <FieldError field="title" errors={errors} />
-          </div>
-          <div>
-            <div className="flex items-baseline justify-between gap-3">
-              <label
-                htmlFor="listing-description"
-                className="text-sm font-semibold"
-              >
-                Description{" "}
-                <span className="font-normal text-muted-foreground">
-                  (required)
-                </span>
-              </label>
-              <span
-                id="description-count"
-                className="text-xs text-muted-foreground"
-              >
-                {unicodeLength(description)} / {DESCRIPTION_LIMIT}
-              </span>
-            </div>
-            <textarea
-              id="listing-description"
-              name="description"
-              required
-              rows={6}
-              value={description}
-              onChange={(event) =>
-                setDescription(
-                  (event.nativeEvent as InputEvent).isComposing
-                    ? event.target.value
-                    : limitUnicode(event.target.value, DESCRIPTION_LIMIT),
-                )
-              }
-              onCompositionEnd={(event) =>
-                setDescription(
-                  limitUnicode(event.currentTarget.value, DESCRIPTION_LIMIT),
-                )
-              }
-              placeholder="Describe its condition, features, and anything a buyer should know."
-              aria-invalid={!!errors.description}
-              aria-describedby={`description-count${errors.description ? " description-error" : ""}`}
-              className={`${fieldClass} h-auto min-h-36 resize-y py-3`}
-            />
-            <FieldError field="description" errors={errors} />
-          </div>
-          <div className="grid gap-6 sm:grid-cols-2">
-            <div>
-              <label htmlFor="listing-price" className="text-sm font-semibold">
-                Price (USD){" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
-              </label>
-              <input
-                id="listing-price"
-                name="price"
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                value={price}
-                onChange={(event) => setPrice(event.target.value)}
-                placeholder="0.00"
-                aria-invalid={!!errors.price}
-                aria-describedby={`price-help${errors.price ? " price-error" : ""}`}
-                className={fieldClass}
-              />
-              <p id="price-help" className="mt-2 text-xs text-muted-foreground">
-                Leave blank to offer it for free.
-              </p>
-              <FieldError field="price" errors={errors} />
-            </div>
-            <div>
-              <label
-                htmlFor="listing-quantity"
-                className="text-sm font-semibold"
-              >
-                Number of copies{" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
-              </label>
-              <input
-                id="listing-quantity"
-                name="quantity"
-                type="number"
-                inputMode="numeric"
-                min="1"
-                step="1"
-                value={quantity}
-                onChange={(event) => setQuantity(event.target.value)}
-                placeholder="1"
-                aria-invalid={!!errors.quantity}
-                aria-describedby={`quantity-help${errors.quantity ? " quantity-error" : ""}`}
-                className={fieldClass}
-              />
-              <p
-                id="quantity-help"
-                className="mt-2 text-xs text-muted-foreground"
-              >
-                Leave blank for one copy.
-              </p>
-              <FieldError field="quantity" errors={errors} />
-            </div>
-          </div>
+          <ListingDetailsFields
+            title={draft.title}
+            description={draft.description}
+            onTitleChange={(value) => updateDraft("title", value)}
+            onDescriptionChange={(value) => updateDraft("description", value)}
+            errors={errors}
+          />
+          <PriceQuantityFields
+            price={draft.price}
+            quantity={draft.quantity}
+            onPriceChange={(value) => updateDraft("price", value)}
+            onQuantityChange={(value) => updateDraft("quantity", value)}
+            errors={errors}
+          />
           <RegionPicker
             key={created?.id ?? "draft"}
-            value={selectedRegion}
-            onChange={setSelectedRegion}
+            value={draft.region}
+            onChange={(value) => updateDraft("region", value)}
             error={errors.region}
           />
           <LogisticsFields
-            methods={methods}
-            distances={distances}
-            onMethodsChange={setMethods}
-            onDistancesChange={setDistances}
+            methods={draft.methods}
+            distances={draft.distances}
+            onMethodsChange={(value) => updateDraft("methods", value)}
+            onDistancesChange={(value) => updateDraft("distances", value)}
             errors={errors}
           />
           <div className="border-t border-border pt-6">
@@ -317,8 +179,10 @@ export function PublishForm() {
                 <input
                   type="checkbox"
                   name="hidden"
-                  checked={hidden}
-                  onChange={(event) => setHidden(event.target.checked)}
+                  checked={draft.hidden}
+                  onChange={(event) =>
+                    updateDraft("hidden", event.target.checked)
+                  }
                   className="size-5 rounded border-input accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 />{" "}
                 Create with Hidden status

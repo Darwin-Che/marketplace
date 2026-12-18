@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0008_seed_credentials"
+HEAD = "0009_listing_idempotency"
 
 
 def run_command(connection, operation, *args):
@@ -50,6 +50,9 @@ class MigrationSQLTests(unittest.TestCase):
         self.assertIn("created_at DESC, id DESC", sql)
         self.assertIn("CREATE TABLE users", sql)
         self.assertIn("CREATE TABLE seed_credentials", sql)
+        self.assertIn("CREATE TABLE listing_creations", sql)
+        self.assertIn("PRIMARY KEY (publisher_id, idempotency_key)", sql)
+        self.assertIn("response JSONB", sql)
         self.assertIn("passcode TEXT NOT NULL", sql)
         self.assertIn(
             "FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE", sql
@@ -111,6 +114,22 @@ class MigrationDatabaseTests(unittest.IsolatedAsyncioTestCase):
     async def drop_schema(self):
         async with self.admin.begin() as connection:
             await connection.execute(DropSchema(self.schema, cascade=True))
+
+    async def test_idempotency_migration_downgrade_preserves_existing_tables(self):
+        async with self.engine.connect() as connection:
+            await connection.run_sync(run_command, command.upgrade, "head")
+            await connection.run_sync(
+                run_command, command.downgrade, "0008_seed_credentials"
+            )
+            self.assertIsNone(
+                await connection.scalar(text("SELECT to_regclass('listing_creations')"))
+            )
+            self.assertIsNotNone(
+                await connection.scalar(text("SELECT to_regclass('listings')"))
+            )
+            await connection.rollback()
+            await connection.run_sync(run_command, command.upgrade, "head")
+            await connection.run_sync(run_command, command.check)
 
     async def test_migration_upgrade_constraints_downgrade_and_reapply(self):
         async with self.engine.connect() as connection:

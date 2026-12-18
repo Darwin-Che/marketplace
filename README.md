@@ -10,6 +10,21 @@ cookie or a bearer token. The publish form calls this endpoint through Caddy.
 Images are deferred: new listings return `images: []` and `cover_image: ""`.
 The backend route is `/listings`; Caddy supplies the `/api` prefix.
 
+Creation requires an `Idempotency-Key` header containing a UUID. The publish form
+generates one per intended creation and keeps it for retries of the same payload
+while the form remains mounted. Editing the submitted details, successful creation,
+or resetting the form starts a new key. Reloading the page starts a new form;
+pending keys are not persisted in browser storage.
+
+Keys are scoped to the signed-in publisher. Repeating a key with the same validated
+details returns the original `201` response, including hidden listings. Reusing a
+key with different details returns `409 Conflict`. The key, request fingerprint,
+listing, logistics, and saved response commit together; a failure leaves the key
+available for retry. PostgreSQL's composite primary key also serializes concurrent
+duplicates. Creation records have no automatic expiry and are deleted when their
+publisher is deleted. Apply migration `0009_listing_idempotency` with `make db-migrate`
+before starting the updated backend.
+
 Example request body (`region_id` must be a UUID returned by `/api/regions`):
 
 ```json

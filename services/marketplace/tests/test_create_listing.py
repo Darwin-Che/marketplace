@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app import main as api
 from app.api.routes import listings as listing_routes
-from app.repositories.listings import listing_response
+from app.repositories.listings import IdempotencyConflict, listing_response
 from fakes import GOOD_TOKEN, SignInTestCase
 from test_listings import example_listing
 
@@ -32,7 +32,10 @@ class CreateListingTests(SignInTestCase):
         saved = example_listing()
         saved.images = []
         self.create.return_value = listing_response(saved)
-        self.client = self.enterContext(TestClient(api.app))
+        self.key = uuid4()
+        self.client = self.enterContext(
+            TestClient(api.app, headers={"Idempotency-Key": str(self.key)})
+        )
 
     def sign_in(self):
         return self.client.post("/auth/google", json={"id_token": GOOD_TOKEN}).json()
@@ -54,7 +57,8 @@ class CreateListingTests(SignInTestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["images"], [])
         self.assertEqual(response.json()["cover_image"], "")
-        session, data, user = self.create.call_args.args
+        session, data, user, key = self.create.call_args.args
+        self.assertEqual(key, self.key)
         self.assertIs(session, self.session)
         self.assertEqual(data.title, "A chair")
         self.assertEqual(data.price, Decimal("45.25"))
@@ -104,3 +108,22 @@ class CreateListingTests(SignInTestCase):
         response = self.client.post("/listings", json=listing_input())
         self.assertEqual(response.status_code, 422)
         self.assertEqual(response.json()["detail"][0]["loc"], ["body", "region_id"])
+
+    def test_requires_a_uuid_idempotency_header(self):
+        self.sign_in()
+        self.client.headers.pop("Idempotency-Key")
+        for headers in ({}, {"Idempotency-Key": "invalid"}):
+            response = self.client.post(
+                "/listings", json=listing_input(), headers=headers
+            )
+            self.assertEqual(response.status_code, 422)
+            self.assertEqual(
+                response.json()["detail"][0]["loc"], ["header", "Idempotency-Key"]
+            )
+        self.create.assert_not_awaited()
+
+    def test_reused_key_with_different_details_returns_conflict(self):
+        self.sign_in()
+        self.create.side_effect = IdempotencyConflict()
+        response = self.client.post("/listings", json=listing_input())
+        self.assertEqual(response.status_code, 409)
