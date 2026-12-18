@@ -6,14 +6,23 @@ The `marketplace` backend in `services/marketplace` serves all `/api/*`
 endpoints through Caddy. The Next.js frontend lives in `services/web`.
 
 `GET /api/regions?input=Boston` returns a JSON array of up to 20 matching
-regions, using case-insensitive substring matching on city, state name/code, or
-postal code. Each result includes `id`, `label`, `city`, `state_code`, and
-`postal_code` (nullable). Matches rank by field: postal code, then city, then
-state (name or code). Within the first matching field, earlier substring
-positions come first, followed by case-insensitive lexical order of the label,
-then ID. A state match uses the earlier position in its name or code.
+regions. Digits-only input (including partial ZIPs such as `021`) matches postal
+codes and returns ZIP-specific regions. Text input matches city or state
+name/code, case-insensitively, and returns only city-level regions with
+`postal_code: null`. Each result includes `id`, `label`, `city`, `state_code`,
+and `postal_code`. Text matches rank by city, then state. Within the matching
+field, earlier substring positions come first, followed by case-insensitive
+lexical order of city, state code, postal code, and ID. Comparing fields separately keeps
+`New York` before `New York Mills`. A state match uses the earlier position in
+its name or code.
 `input` is required; blank input or no matches returns `[]`. The backend route
 is `/regions`; Caddy supplies the `/api` prefix.
+
+The publish form offers linked City / State and optional Postal code fields.
+Either can be selected first: a ZIP fills the city/state, and a selected city
+limits ZIP suggestions. Optional `city` and `state_code` query parameters filter
+region searches by exact location before ranking and limiting results. Clearing
+the postal field keeps the city; editing the city clears the postal selection.
 
 ## Page URLs
 
