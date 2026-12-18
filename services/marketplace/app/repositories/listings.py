@@ -1,4 +1,4 @@
-"""PostgreSQL listing reads and mapping to the public API response."""
+"""PostgreSQL listing reads, creation, and mapping to API responses."""
 
 from uuid import UUID
 
@@ -7,8 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.models.listing import Listing
+from app.models.listing_logistics import ListingLogistics
+from app.models.region import Region
+from app.models.user import User
+from app.schemas.listing import CreateListing, ListingsResponse
 from app.schemas.listing import Listing as ListingResponse
-from app.schemas.listing import ListingsResponse
 
 RELATIONSHIPS = (
     joinedload(Listing.publisher),
@@ -16,6 +19,33 @@ RELATIONSHIPS = (
     selectinload(Listing.images),
     selectinload(Listing.logistics),
 )
+
+
+async def create_listing(
+    session: AsyncSession, data: CreateListing, publisher: User
+) -> ListingResponse | None:
+    """Persist a listing and its logistics together; None means an unknown region."""
+    region = await session.get(Region, data.region_id)
+    if region is None:
+        return None
+    listing = Listing(
+        title=data.title,
+        description=data.description,
+        price=data.price,
+        quantity=data.quantity,
+        status=data.status,
+        publisher=publisher,
+        region=region,
+        images=[],
+        logistics=[
+            ListingLogistics(**option.model_dump()) for option in data.logistics
+        ],
+    )
+    session.add(listing)
+    await session.flush()
+    response = listing_response(listing)
+    await session.commit()
+    return response
 
 
 def listing_response(listing: Listing) -> ListingResponse:

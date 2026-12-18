@@ -54,6 +54,13 @@ export function parseListingResponse(data: unknown, id: string): Listing {
   return data;
 }
 
+export function parseCreatedListingResponse(data: unknown): Listing {
+  if (!isListing(data) || !["available", "hidden"].includes(data.status)) {
+    throw new Error("Listings API returned an invalid creation response.");
+  }
+  return data;
+}
+
 export function parseListingsResponse(
   data: unknown,
   { limit, offset }: Required<ListingsQuery>,

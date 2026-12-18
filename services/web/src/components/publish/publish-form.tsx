@@ -6,10 +6,9 @@ import type { Listing, Logistics, region } from "@/lib/api";
 import { FieldError, fieldClass } from "@/components/publish/form-fields";
 import { ListingCreatedPreview } from "@/components/publish/listing-created-preview";
 import { LogisticsFields } from "@/components/publish/logistics-fields";
-import { ListingImages } from "@/components/publish/listing-images";
 import { RegionPicker } from "@/components/publish/region-picker";
+import { createListing, ListingRequestError } from "@/lib/create-listing";
 import {
-  createMockListing,
   DESCRIPTION_LIMIT,
   limitUnicode,
   prepareListing,
@@ -17,12 +16,9 @@ import {
   unicodeLength,
   type DistanceMethod,
   type DraftErrors,
-  type ListingImage,
 } from "@/lib/publish-listing";
 
 export function PublishForm() {
-  const [images, setImages] = useState<ListingImage[]>([]);
-  const [addingImages, setAddingImages] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
@@ -44,10 +40,9 @@ export function PublishForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submittingRef.current || addingImages) return;
+    if (submittingRef.current) return;
     setSubmitError("");
     const result = prepareListing({
-      images,
       title,
       description,
       price,
@@ -75,11 +70,7 @@ export function PublishForm() {
       setErrors(validationErrors);
       requestAnimationFrame(() =>
         formRef.current
-          ?.querySelector<HTMLElement>(
-            validationErrors.images
-              ? "[data-add-images]"
-              : '[aria-invalid="true"]',
-          )
+          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
           ?.focus(),
       );
       return;
@@ -88,7 +79,7 @@ export function PublishForm() {
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      const response = await createMockListing(result.data);
+      const response = await createListing(result.data);
       setCreated(response);
       requestAnimationFrame(() => {
         successRef.current?.focus();
@@ -97,8 +88,20 @@ export function PublishForm() {
           block: "start",
         });
       });
-    } catch {
-      setSubmitError("Your listing could not be created. Please try again.");
+    } catch (error) {
+      setSubmitError(
+        error instanceof ListingRequestError
+          ? error.message
+          : "Your listing could not be created. Please try again.",
+      );
+      if (error instanceof ListingRequestError) {
+        setErrors(error.fields);
+        requestAnimationFrame(() =>
+          formRef.current
+            ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+            ?.focus(),
+        );
+      }
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -107,7 +110,6 @@ export function PublishForm() {
 
   function reset() {
     setCreated(null);
-    setImages([]);
     setTitle("");
     setDescription("");
     setPrice("");
@@ -138,13 +140,6 @@ export function PublishForm() {
           className="space-y-7 rounded-2xl border border-border bg-card p-5 disabled:opacity-70 sm:p-8"
         >
           <legend className="sr-only">Listing details</legend>
-          <ListingImages
-            images={images}
-            onChange={setImages}
-            onBusyChange={setAddingImages}
-            disabled={submitting}
-            error={images.length ? undefined : errors.images}
-          />
           <div>
             <div className="flex items-baseline justify-between gap-3">
               <label htmlFor="listing-title" className="text-sm font-semibold">
@@ -306,7 +301,7 @@ export function PublishForm() {
             <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="submit"
-                disabled={submitting || addingImages}
+                disabled={submitting}
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-7 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting && (
