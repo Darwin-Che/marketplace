@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { prepareListing } from "../src/lib/publish-listing.ts";
+import {
+  prepareListing,
+  unicodeLength,
+  limitUnicode,
+} from "../src/lib/publish-listing.ts";
 
 function draft(overrides = {}) {
   return {
-    images: [{ id: "cover", url: "blob:cover", name: "cover.png" }],
     title: "A bike",
     description: "Good condition",
     price: "",
@@ -23,7 +26,43 @@ function draft(overrides = {}) {
   };
 }
 
+test("prepares a creation request without images or client-owned identity", () => {
+  const { data, errors } = prepareListing(draft());
+  assert.equal(errors, undefined);
+  assert.deepEqual(data, {
+    title: "A bike",
+    description: "Good condition",
+    price: "0.00",
+    quantity: 1,
+    region_id: "nyc",
+    status: "available",
+    logistics: [{ method: "pickup", max_distance_km: null }],
+  });
+  assert.equal(prepareListing(draft({ hidden: true })).data.status, "hidden");
+});
+
+test("validates database money and quantity limits before submitting", () => {
+  for (const price of ["-1", "1.001", "10000000000", "Infinity", "NaN"]) {
+    assert.ok(prepareListing(draft({ price })).errors.price);
+  }
+  for (const quantity of ["0", "1.5", "2147483648"]) {
+    assert.ok(prepareListing(draft({ quantity })).errors.quantity);
+  }
+  assert.equal(prepareListing(draft({ price: "85.25" })).data.price, "85.25");
+});
+
 const methods = ["pickup", "dropoff", "delivery"];
+test("counts Unicode characters consistently with backend storage limits", () => {
+  assert.equal(unicodeLength("😀"), 1);
+  assert.equal(unicodeLength("e\u0301"), 2);
+  assert.equal(limitUnicode("😀a", 1), "😀");
+  assert.equal(
+    prepareListing(draft({ title: "😀".repeat(30) })).errors,
+    undefined,
+  );
+  assert.ok(prepareListing(draft({ title: "😀".repeat(31) })).errors.title);
+});
+
 for (let mask = 1; mask < 8; mask++) {
   const selected = methods.filter((_, index) => mask & (1 << index));
   test(`creates logistics for ${selected.join(" + ")}`, () => {

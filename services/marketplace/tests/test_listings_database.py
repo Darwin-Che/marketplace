@@ -7,18 +7,23 @@ from uuid import UUID, uuid4
 from alembic import command
 from alembic.config import Config
 from httpx2 import ASGITransport, AsyncClient
-from sqlalchemy import delete, event, insert, update
+from sqlalchemy import delete, event, func, insert, select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app import main as api
+from app.api.auth import get_auth_settings
+from app.auth_tokens import issue_session_token
 from app.db.session import create_database_engine, database_url
 from app.models.listing import Listing
 from app.models.listing_image import ListingImage
 from app.models.listing_logistics import ListingLogistics
 from app.models.region import Region
+from fakes import make_settings
 from seeds.listings import read_listings, seed_listings
 from seeds.users import read_users, seed_users
+from test_create_listing import listing_input
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -77,6 +82,85 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
     async def drop_schema(self):
         async with self.admin.begin() as connection:
             await connection.execute(DropSchema(self.schema, cascade=True))
+
+    async def creation_request(self, **values):
+        fixture = self.fixtures[0].data
+        settings = make_settings()
+        api.app.dependency_overrides[get_auth_settings] = lambda: settings
+        self.addCleanup(api.app.dependency_overrides.clear)
+        detail = (await self.client.get("/listings/" + str(fixture.id))).json()
+        token = issue_session_token(str(fixture.publisher_id), settings)
+        return await self.client.post(
+            "/listings",
+            json=listing_input(region_id=detail["region"]["id"], **values),
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    async def test_create_persists_listing_and_logistics_with_authenticated_owner(self):
+        for status in ("available", "hidden"):
+            response = await self.creation_request(
+                status=status,
+                logistics=[
+                    {"method": "pickup"},
+                    {"method": "delivery", "max_distance_km": 12.5},
+                ],
+            )
+            self.assertEqual(response.status_code, 201, response.text)
+            item = response.json()
+            self.assertEqual(
+                item["publisher"]["id"], str(self.fixtures[0].data.publisher_id)
+            )
+            self.assertEqual(item["price"], 45.25)
+            self.assertEqual(item["title"], "A chair")
+            self.assertEqual(item["images"], [])
+            self.assertEqual(item["cover_image"], "")
+            self.assertEqual(item["status"], status)
+            self.assertTrue(item["created_at"])
+            async with self.engine.connect() as connection:
+                stored = (
+                    await connection.execute(
+                        select(Listing.__table__).where(Listing.id == UUID(item["id"]))
+                    )
+                ).one()
+                self.assertEqual(stored.quantity, 2)
+                options = (
+                    await connection.execute(
+                        select(
+                            ListingLogistics.method, ListingLogistics.max_distance_km
+                        ).where(ListingLogistics.listing_id == stored.id)
+                    )
+                ).all()
+                self.assertEqual(dict(options), {"pickup": None, "delivery": 12.5})
+            public = await self.client.get("/listings/" + item["id"])
+            self.assertEqual(public.status_code, 200 if status == "available" else 404)
+            page = (await self.client.get("/listings?limit=100")).json()
+            self.assertEqual(
+                item["id"] in {row["id"] for row in page["items"]},
+                status == "available",
+            )
+
+    async def test_failed_logistics_insert_rolls_back_the_listing(self):
+        async with self.engine.connect() as connection:
+            before = await connection.scalar(select(func.count()).select_from(Listing))
+
+        def fail_logistics(
+            connection, cursor, statement, parameters, context, executemany
+        ):
+            if statement.startswith("INSERT INTO listing_logistics"):
+                raise OperationalError(statement, {}, Exception("simulated failure"))
+
+        event.listen(self.engine.sync_engine, "before_cursor_execute", fail_logistics)
+        try:
+            with self.assertLogs("app", level="ERROR"):
+                response = await self.creation_request()
+            self.assertEqual(response.status_code, 503)
+        finally:
+            event.remove(
+                self.engine.sync_engine, "before_cursor_execute", fail_logistics
+            )
+        async with self.engine.connect() as connection:
+            after = await connection.scalar(select(func.count()).select_from(Listing))
+        self.assertEqual(after, before)
 
     async def test_pagination_orders_dates_then_uuid_and_preserves_total(self):
         # Force a date tie so the database UUID tie-breaker is exercised.

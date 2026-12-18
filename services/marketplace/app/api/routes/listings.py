@@ -1,15 +1,40 @@
-"""Public listing collection and detail endpoints."""
+"""Public listing reads and authenticated listing creation."""
 
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
 
+from app.api.auth import CurrentUser
 from app.api.dependencies import Session
-from app.repositories.listings import find_available_listing, list_available_listings
-from app.schemas.listing import Listing, ListingsResponse
+from app.repositories.listings import (
+    create_listing,
+    find_available_listing,
+    list_available_listings,
+)
+from app.schemas.listing import CreateListing, Listing, ListingsResponse
 
 router = APIRouter(prefix="/listings", tags=["listings"])
+
+
+@router.post("", response_model=Listing, status_code=201)
+async def post_listing(
+    body: CreateListing, user: CurrentUser, session: Session
+) -> Listing:
+    """Create a listing owned by the signed-in user, without images."""
+    listing = await create_listing(session, body, user)
+    if listing is None:
+        raise HTTPException(
+            status_code=422,
+            detail=[
+                {
+                    "loc": ["body", "region_id"],
+                    "msg": "Select an existing region from the suggestions.",
+                    "type": "value_error",
+                }
+            ],
+        )
+    return listing
 
 
 @router.get("", response_model=ListingsResponse)

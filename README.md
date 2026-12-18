@@ -5,6 +5,37 @@ A marketplace monorepo with Next.js, FastAPI, PostgreSQL, Caddy, and Dozzle.
 The `marketplace` backend in `services/marketplace` serves all `/api/*`
 endpoints through Caddy. The Next.js frontend lives in `services/web`.
 
+`POST /api/listings` creates a listing for the signed-in user using the session
+cookie or a bearer token. The publish form calls this endpoint through Caddy.
+Images are deferred: new listings return `images: []` and `cover_image: ""`.
+The backend route is `/listings`; Caddy supplies the `/api` prefix.
+
+Example request body (`region_id` must be a UUID returned by `/api/regions`):
+
+```json
+{
+  "title": "Office chair",
+  "description": "Good condition",
+  "price": "45.25",
+  "quantity": 1,
+  "region_id": "<selected-region-uuid>",
+  "status": "available",
+  "logistics": [{ "method": "pickup", "max_distance_km": null }]
+}
+```
+
+Price defaults to zero and accepts up to two decimal places; quantity defaults
+to one. Status defaults to `available` and may also be `hidden`. A title (up to
+30 Unicode code points), description (up to 1000), existing region UUID, and at
+least one unique logistics method are required. Pickup has no distance; dropoff
+and delivery require a positive, finite `max_distance_km`.
+The server assigns the publisher, UUID, and timestamps and saves the listing and
+logistics in one transaction. Success returns `201` with the full `Listing`.
+Guests receive `401`, suspended accounts `403`, invalid fields or unknown regions
+`422`, and database failures `503`. Hidden listings are saved but excluded from
+public listing and detail endpoints. Set `LISTINGS_SOURCE=api` when browsing
+saved listings; mock reads still show only demo data.
+
 `GET /api/regions?input=Boston` returns a JSON array of up to 20 matching
 regions. Digits-only input (including partial ZIPs such as `021`) matches postal
 codes and returns ZIP-specific regions. Text input matches city or state

@@ -25,17 +25,25 @@ export function ListingCreatedPreview({ listing, onReset, focusRef }: Props) {
         <CheckCircle2 size={22} aria-hidden="true" /> Listing created
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        This is a local preview. Your listing hasn’t been published or saved.
+        {listing.status === "hidden"
+          ? "Your listing has been saved with Hidden status."
+          : "Your listing has been published."}
       </p>
       <div className="relative mt-6 aspect-video overflow-hidden rounded-xl bg-secondary">
-        <Image
-          src={listing.cover_image}
-          alt={listing.title}
-          fill
-          sizes="(min-width: 768px) 700px, 90vw"
-          unoptimized
-          className="object-contain"
-        />
+        {listing.cover_image ? (
+          <Image
+            src={listing.cover_image}
+            alt={listing.title}
+            fill
+            sizes="(min-width: 768px) 700px, 90vw"
+            unoptimized
+            className="object-contain"
+          />
+        ) : (
+          <span className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+            No image
+          </span>
+        )}
       </div>
       <div className="mt-5 flex flex-wrap items-start justify-between gap-3">
         <h2 className="break-words text-xl font-bold">{listing.title}</h2>
