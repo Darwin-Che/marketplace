@@ -17,6 +17,7 @@ export type CurrentUser = {
 export type AuthConfig = {
   google_client_id: string | null;
   dev_login_enabled: boolean;
+  seed_login_enabled: boolean;
 };
 
 type SignInResponse = {
@@ -91,6 +92,18 @@ export async function signInForDevelopment(
   const response = await request("/auth/dev-login", {
     method: "POST",
     body: JSON.stringify({ email, name: name.trim() || null }),
+  });
+  if (!response.ok) throw await failure(response);
+  return (await response.json()) as SignInResponse;
+}
+
+export async function signInAsSeedUser(
+  username: string,
+  passcode: string,
+): Promise<SignInResponse> {
+  const response = await request("/auth/seed-login", {
+    method: "POST",
+    body: JSON.stringify({ username, passcode }),
   });
   if (!response.ok) throw await failure(response);
   return (await response.json()) as SignInResponse;

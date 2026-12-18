@@ -4,6 +4,14 @@ from app.models.listing import Listing
 from app.models.listing_image import ListingImage
 from app.models.listing_logistics import ListingLogistics
 from app.models.region import Region
+from app.models.seed_credential import SeedCredential
 from app.models.user import User
 
-__all__ = ["Listing", "ListingImage", "ListingLogistics", "Region", "User"]
+__all__ = [
+    "Listing",
+    "ListingImage",
+    "ListingLogistics",
+    "Region",
+    "SeedCredential",
+    "User",
+]

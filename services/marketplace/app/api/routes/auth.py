@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import func
 
 from app.api.auth import (
     CurrentUser,
@@ -24,11 +25,13 @@ from app.auth_tokens import (
     InvalidTokenError,
     issue_session_token,
 )
-from app.repositories.users import sign_in_user, user_profile
+from app.models.user import User
+from app.repositories.users import find_seed_user, sign_in_user, user_profile
 from app.schemas.user import (
     AuthConfig,
     DevSignInRequest,
     GoogleSignInRequest,
+    SeedSignInRequest,
     SignInResponse,
     UserProfile,
 )
@@ -49,10 +52,23 @@ async def start_session(
         raise not_configured(error) from error
 
     user, is_new_user = await sign_in_user(session, profile)
+    return session_response(user, response, settings, is_new_user=is_new_user)
+
+
+def session_response(
+    user: User,
+    response: Response,
+    settings: AuthSettings,
+    *,
+    is_new_user: bool = False,
+) -> SignInResponse:
     if user.status == "banned":
         raise account_suspended()
 
-    token = issue_session_token(str(user.id), settings)
+    try:
+        token = issue_session_token(str(user.id), settings)
+    except AuthConfigurationError as error:
+        raise not_configured(error) from error
     max_age = int(settings.session_ttl.total_seconds())
     response.set_cookie(
         SESSION_COOKIE,
@@ -77,6 +93,7 @@ async def get_auth_config(settings: Settings) -> AuthConfig:
     return AuthConfig(
         google_client_id=settings.google_client_id,
         dev_login_enabled=settings.dev_login_enabled,
+        seed_login_enabled=settings.seed_login_enabled,
     )
 
 
@@ -138,6 +155,35 @@ async def sign_in_for_local_development(
         picture=None,
     )
     return await start_session(profile, response, settings, session)
+
+
+@router.post(
+    "/auth/seed-login",
+    response_model=SignInResponse,
+    tags=["auth"],
+    responses={
+        401: {"description": "Invalid username or passcode"},
+        403: {"description": "Account suspended"},
+        404: {"description": "Seed sign-in is turned off"},
+        503: {"description": "Sign-in not configured"},
+    },
+)
+async def sign_in_as_seed_user(
+    body: SeedSignInRequest,
+    response: Response,
+    settings: Settings,
+    session: Session,
+) -> SignInResponse:
+    """Sign into an existing seeded account without creating or linking users."""
+    if not settings.seed_login_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    user = await find_seed_user(session, body.username, body.passcode)
+    if user is None:
+        raise unauthorized("Invalid username or passcode")
+    result = session_response(user, response, settings)
+    user.last_login_at = func.now()
+    await session.commit()
+    return result
 
 
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT, tags=["auth"])

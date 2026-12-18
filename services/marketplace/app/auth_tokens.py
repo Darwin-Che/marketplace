@@ -45,6 +45,7 @@ class AuthSettings:
     session_ttl: timedelta = timedelta(days=7)
     cookie_secure: bool = True
     dev_login_enabled: bool = False
+    seed_login_enabled: bool = False
 
     @classmethod
     def from_env(cls) -> "AuthSettings":
@@ -61,6 +62,7 @@ class AuthSettings:
             session_ttl=timedelta(days=days),
             cookie_secure=_env_flag("AUTH_COOKIE_SECURE", default=True),
             dev_login_enabled=_env_flag("AUTH_DEV_LOGIN", default=False),
+            seed_login_enabled=_env_flag("AUTH_SEED_LOGIN", default=False),
         )
 
     def require_secret(self) -> str:

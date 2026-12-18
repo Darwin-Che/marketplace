@@ -40,7 +40,7 @@ setup-backend:
 	$(MAKE) force-recreate marketplace
 
 # Database operations (local)
-.PHONY: db-check db-migrate db-current db-seed db-seed-region db-seed-users db-seed-listings db-delete-volume
+.PHONY: db-check db-migrate db-current db-seed db-seed-region db-seed-users db-seed-listings db-delete-volume print-seed-passcode
 
 # Destructive: removes all database data, while preserving other service volumes.
 db-delete-volume:
@@ -62,6 +62,11 @@ db-seed-region:
 
 db-seed-users:
 	$(LOCAL_SEED) seeds.users
+
+print-seed-passcode:
+	$(LOCAL_COMPOSE) exec -T postgres \
+	  psql -U marketplace -d marketplace -c \
+	  'SELECT u.username, c.passcode FROM seed_credentials c JOIN users u ON u.id = c.user_id ORDER BY u.username;'
 
 db-seed-listings:
 	$(LOCAL_SEED) seeds.listings

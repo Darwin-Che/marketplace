@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import {
   AuthRequestError,
   fetchAuthConfig,
+  signInAsSeedUser,
   signInForDevelopment,
   signInWithGoogle,
   type AuthConfig,
@@ -123,7 +124,30 @@ export function SignInPanel() {
   }
 
   const nothingConfigured =
-    !config.google_client_id && !config.dev_login_enabled;
+    !config.google_client_id &&
+    !config.dev_login_enabled &&
+    !config.seed_login_enabled;
+
+  async function handleSeedSignIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      await signInAsSeedUser(
+        String(form.get("username") ?? ""),
+        String(form.get("passcode") ?? ""),
+      );
+      goToNextPage();
+    } catch (caught) {
+      setError(
+        caught instanceof AuthRequestError && caught.status === 401
+          ? "Invalid username or passcode."
+          : messageFor(caught),
+      );
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="mt-8 rounded-xl border border-border bg-card p-6 sm:p-8">
@@ -163,6 +187,47 @@ export function SignInPanel() {
           <div className="mt-3 grid gap-2">
             <Label htmlFor="dev-name">Name (optional)</Label>
             <Input id="dev-name" name="name" maxLength={80} />
+          </div>
+          <button
+            type="submit"
+            disabled={busy}
+            className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
+          >
+            {busy ? "Signing in…" : "Continue"}
+          </button>
+        </form>
+      )}
+
+      {config.seed_login_enabled && (
+        <form
+          onSubmit={handleSeedSignIn}
+          className={
+            config.google_client_id || config.dev_login_enabled
+              ? "mt-6 border-t pt-6"
+              : ""
+          }
+        >
+          <p className="text-sm font-semibold">Demo account sign-in</p>
+          <div className="mt-4 grid gap-2">
+            <Label htmlFor="seed-username">Username</Label>
+            <Input
+              id="seed-username"
+              name="username"
+              autoComplete="username"
+              maxLength={254}
+              required
+            />
+          </div>
+          <div className="mt-3 grid gap-2">
+            <Label htmlFor="seed-passcode">Passcode</Label>
+            <Input
+              id="seed-passcode"
+              name="passcode"
+              type="password"
+              autoComplete="current-password"
+              maxLength={254}
+              required
+            />
           </div>
           <button
             type="submit"
