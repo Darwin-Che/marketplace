@@ -146,8 +146,8 @@ containers are killed for lack of memory.
 
 ### Reserve a static external IPv4 address
 
-The address must remain stable because it is both the public endpoint and the
-identity in the TLS certificate.
+Keep the address stable so the DuckDNS hostname continues to point to this VM.
+The TLS certificate identifies the hostname, rather than the IP address.
 
 For an existing VM, open **VPC network > IP addresses > External IP addresses**
 in Google Cloud Console and promote its ephemeral address to **Static**. Keep
@@ -372,13 +372,13 @@ sudoedit /etc/marketplace/remote.env
 Set these two values; other service settings are fixed in the Compose files:
 
 ```dotenv
-CADDY_PUBLIC_ADDRESS=VM_PUBLIC_IP
+CADDY_PUBLIC_ADDRESS=flagcampmarketplace.duckdns.org
 POSTGRES_PASSWORD=PASTE_THE_GENERATED_PASSWORD
 ```
 
-Use the literal static IPv4 address without `http://`, `https://`, a path, or a
-port. Service image versions are fixed in `compose.yaml`; update them there
-when intentionally upgrading.
+Set the DuckDNS hostname's IPv4 address to `VM_PUBLIC_IP` in the DuckDNS dashboard.
+Use the hostname without `http://`, `https://`, a path, or a port. Service image
+versions are fixed in `compose.yaml`; update them there when intentionally upgrading.
 
 Verify the permissions:
 
@@ -470,19 +470,19 @@ sudo docker ps
 Check the public endpoint using the literal static IP:
 
 ```sh
-curl --fail --show-error https://VM_PUBLIC_IP/healthz
+curl --fail --show-error https://flagcampmarketplace.duckdns.org/healthz
 ```
 
 The response must be `ok`. Then open:
 
 ```sh
-curl --fail --show-error https://VM_PUBLIC_IP/api/hello
+curl --fail --show-error https://flagcampmarketplace.duckdns.org/api/hello
 ```
 
 The backend response must be `{"message": "Hello, world!"}`. Then open:
 
 ```text
-https://VM_PUBLIC_IP/
+https://flagcampmarketplace.duckdns.org/
 ```
 
 The Next.js frontend should load through Caddy. The frontend container is not
@@ -491,7 +491,7 @@ published directly. Next.js server-side requests use the Docker-internal
 prefix. Then open:
 
 ```text
-https://VM_PUBLIC_IP/ops/
+https://flagcampmarketplace.duckdns.org/ops/
 ```
 
 Log in with the Dozzle administrator created above. Dozzle shows container
@@ -509,27 +509,30 @@ sudo -u marketplace git \
 
 The two commit hashes should match.
 
-## TLS without DNS
+## TLS with DuckDNS
 
-`deploy/caddy/Caddyfile.remote` requests a publicly trusted certificate for the
-static IP from Let's Encrypt using its `shortlived` ACME profile. IP address
-certificates are valid for about 160 hours, so renewal must remain automated.
-Caddy renews them and stores its ACME account, certificates, and keys in the
-persistent `caddy_data` Docker volume.
+Point `flagcampmarketplace.duckdns.org` to `VM_PUBLIC_IP` in the DuckDNS dashboard
+and set `CADDY_PUBLIC_ADDRESS=flagcampmarketplace.duckdns.org` in
+`/etc/marketplace/remote.env`. When migrating an existing deployment, edit that
+file rather than replacing it with the example, so its secrets are preserved.
 
-Ports 80 and 443 must reach this VM during validation and renewal. Caddy's
-global `default_sni` setting selects the IP certificate for clients that omit
-SNI when connecting to an IP literal through Docker/NAT.
+`deploy/caddy/Caddyfile.remote` enables automatic HTTPS for this hostname. Caddy
+obtains and renews a publicly trusted certificate and stores its ACME account,
+certificates, and keys in the persistent `caddy_data` Docker volume. Inbound TCP
+ports 80 and 443 must reach Caddy for validation and HTTPS traffic.
 
-Always test with the literal address from `CADDY_PUBLIC_ADDRESS`:
+After deploying this configuration and updating the environment file, run:
 
-```text
-https://VM_PUBLIC_IP/healthz
+```sh
+sudo systemctl start marketplace-reconcile.service
+curl -v https://flagcampmarketplace.duckdns.org/healthz
 ```
 
-A local alias such as `marketplace-ip` is a different TLS identity and will not
-match the IP certificate. If a DNS name is added later, set
-`CADDY_PUBLIC_ADDRESS` to that fully qualified name and reconcile the stack.
+Use the hostname when browsing the app; connecting to the raw VM IP does not
+match its TLS certificate. Configure Google OAuth's authorized JavaScript origin
+as `https://flagcampmarketplace.duckdns.org` if using browser-based sign-in.
+For redirect-based OAuth, register the app's exact HTTPS callback URL under this
+hostname as an authorized redirect URI.
 
 ## Deploy a revision for remote verification
 
@@ -727,7 +730,7 @@ persistent timer catches up after boot. After a reboot, verify with:
 ```sh
 sudo systemctl status docker marketplace-reconcile.timer --no-pager
 sudo docker ps
-curl --fail https://VM_PUBLIC_IP/healthz
+curl --fail https://flagcampmarketplace.duckdns.org/healthz
 ```
 
 ## Troubleshooting
@@ -793,21 +796,21 @@ sudo -u marketplace docker compose \
 
 Confirm all of the following:
 
-1. the browser or `curl` uses the literal value of `CADDY_PUBLIC_ADDRESS`;
-2. the GCE external IPv4 address is static and still matches that value;
+1. the browser or `curl` uses the hostname from `CADDY_PUBLIC_ADDRESS`;
+2. the DuckDNS hostname resolves to the VM's current external IPv4 address;
 3. inbound TCP ports 80 and 443 are allowed and reach Caddy;
-4. the running Caddyfile begins with the `default_sni` global option; and
+4. the running Caddy container has the updated hostname configuration; and
 5. Caddy successfully obtained the certificate.
 
 Inspect recent certificate and handshake logs:
 
 ```sh
 sudo docker logs marketplace-caddy-1 --since 15m
-curl -v https://VM_PUBLIC_IP/healthz
+curl -v https://flagcampmarketplace.duckdns.org/healthz
 ```
 
 Successful issuance appears as `certificate obtained successfully` for the
-public IP. Do not delete the Caddy data volume as a first troubleshooting step;
+hostname. Do not delete the Caddy data volume as a first troubleshooting step;
 it contains the ACME account and issued certificates.
 
 ### Dozzle is unavailable
@@ -866,4 +869,5 @@ of PostgreSQL data and Caddy state is intended.
 - [Use Google Cloud VPC firewall rules](https://docs.cloud.google.com/firewall/docs/using-firewalls)
 - [Manage GitHub deploy keys](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
 - [GitHub scheduled workflow behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
-- [Let's Encrypt IP address and short-lived certificates](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability)
+- [DuckDNS update API](https://www.duckdns.org/spec.jsp)
+- [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https)
