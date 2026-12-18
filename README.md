@@ -5,6 +5,16 @@ A marketplace monorepo with Next.js, FastAPI, PostgreSQL, Caddy, and Dozzle.
 The `marketplace` backend in `services/marketplace` serves all `/api/*`
 endpoints through Caddy. The Next.js frontend lives in `services/web`.
 
+`GET /api/regions?input=Boston` returns a JSON array of up to 20 matching
+regions, using case-insensitive substring matching on city, state name/code, or
+postal code. Each result includes `id`, `label`, `city`, `state_code`, and
+`postal_code` (nullable). Matches rank by field: postal code, then city, then
+state (name or code). Within the first matching field, earlier substring
+positions come first, followed by case-insensitive lexical order of the label,
+then ID. A state match uses the earlier position in its name or code.
+`input` is required; blank input or no matches returns `[]`. The backend route
+is `/regions`; Caddy supplies the `/api` prefix.
+
 ## Page URLs
 
 ```
