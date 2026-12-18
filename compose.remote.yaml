@@ -25,7 +25,7 @@ services:
   caddy:
     restart: unless-stopped
     environment:
-      CADDY_SITE_ADDRESS: ${CADDY_PUBLIC_ADDRESS:?CADDY_PUBLIC_ADDRESS must be set to the VM static external IP}
+      CADDY_SITE_ADDRESS: ${CADDY_PUBLIC_ADDRESS:?CADDY_PUBLIC_ADDRESS must be set to the public hostname}
     configs:
       - source: caddyfile_remote
         target: /etc/caddy/Caddyfile
