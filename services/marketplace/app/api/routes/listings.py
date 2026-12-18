@@ -3,11 +3,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 
 from app.api.auth import CurrentUser
 from app.api.dependencies import Session
 from app.repositories.listings import (
+    IdempotencyConflict,
     create_listing,
     find_available_listing,
     list_available_listings,
@@ -17,12 +18,26 @@ from app.schemas.listing import CreateListing, Listing, ListingsResponse
 router = APIRouter(prefix="/listings", tags=["listings"])
 
 
-@router.post("", response_model=Listing, status_code=201)
+@router.post(
+    "",
+    response_model=Listing,
+    status_code=201,
+    responses={409: {"description": "Idempotency key reused with different details"}},
+)
 async def post_listing(
-    body: CreateListing, user: CurrentUser, session: Session
+    body: CreateListing,
+    user: CurrentUser,
+    session: Session,
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
 ) -> Listing:
     """Create a listing owned by the signed-in user, without images."""
-    listing = await create_listing(session, body, user)
+    try:
+        listing = await create_listing(session, body, user, idempotency_key)
+    except IdempotencyConflict:
+        raise HTTPException(
+            status_code=409,
+            detail="This idempotency key was already used with different listing details.",
+        ) from None
     if listing is None:
         raise HTTPException(
             status_code=422,

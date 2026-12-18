@@ -1,3 +1,4 @@
+import asyncio
 import os
 import unittest
 from pathlib import Path
@@ -17,6 +18,7 @@ from app.api.auth import get_auth_settings
 from app.auth_tokens import issue_session_token
 from app.db.session import create_database_engine, database_url
 from app.models.listing import Listing
+from app.models.listing_creation import ListingCreation
 from app.models.listing_image import ListingImage
 from app.models.listing_logistics import ListingLogistics
 from app.models.region import Region
@@ -83,17 +85,20 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
         async with self.admin.begin() as connection:
             await connection.execute(DropSchema(self.schema, cascade=True))
 
-    async def creation_request(self, **values):
+    async def creation_request(self, *, key=None, publisher_id=None, **values):
         fixture = self.fixtures[0].data
         settings = make_settings()
         api.app.dependency_overrides[get_auth_settings] = lambda: settings
         self.addCleanup(api.app.dependency_overrides.clear)
         detail = (await self.client.get("/listings/" + str(fixture.id))).json()
-        token = issue_session_token(str(fixture.publisher_id), settings)
+        token = issue_session_token(str(publisher_id or fixture.publisher_id), settings)
         return await self.client.post(
             "/listings",
-            json=listing_input(region_id=detail["region"]["id"], **values),
-            headers={"Authorization": f"Bearer {token}"},
+            json=listing_input(**({"region_id": detail["region"]["id"]} | values)),
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Idempotency-Key": str(key or uuid4()),
+            },
         )
 
     async def test_create_persists_listing_and_logistics_with_authenticated_owner(self):
@@ -140,6 +145,7 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_failed_logistics_insert_rolls_back_the_listing(self):
+        key = uuid4()
         async with self.engine.connect() as connection:
             before = await connection.scalar(select(func.count()).select_from(Listing))
 
@@ -152,7 +158,7 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
         event.listen(self.engine.sync_engine, "before_cursor_execute", fail_logistics)
         try:
             with self.assertLogs("app", level="ERROR"):
-                response = await self.creation_request()
+                response = await self.creation_request(key=key)
             self.assertEqual(response.status_code, 503)
         finally:
             event.remove(
@@ -161,6 +167,94 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
         async with self.engine.connect() as connection:
             after = await connection.scalar(select(func.count()).select_from(Listing))
         self.assertEqual(after, before)
+        async with self.engine.connect() as connection:
+            self.assertEqual(
+                await connection.scalar(
+                    select(func.count()).select_from(ListingCreation)
+                ),
+                0,
+            )
+        retry = await self.creation_request(key=key)
+        self.assertEqual(retry.status_code, 201, retry.text)
+        self.assertEqual((await self.creation_request(key=key)).json(), retry.json())
+
+    async def test_concurrent_retries_return_one_original_response(self):
+        key = uuid4()
+        responses = await asyncio.gather(
+            *(self.creation_request(key=key, status="hidden") for _ in range(8))
+        )
+        for response in responses:
+            self.assertEqual(response.status_code, 201, response.text)
+            self.assertEqual(response.json(), responses[0].json())
+        saved = responses[0].json()
+        async with self.engine.begin() as connection:
+            self.assertEqual(
+                await connection.scalar(select(func.count()).select_from(Listing)),
+                len(self.fixtures) + 1,
+            )
+            self.assertEqual(
+                await connection.scalar(
+                    select(func.count()).select_from(ListingCreation)
+                ),
+                1,
+            )
+            await connection.execute(
+                update(Listing)
+                .where(Listing.id == UUID(saved["id"]))
+                .values(title="Edited later", status="sold")
+            )
+        # Replay remains the original creation result even after the listing changes.
+        self.assertEqual(
+            (await self.creation_request(key=key, status="hidden")).json(), saved
+        )
+        conflict = await self.creation_request(
+            key=key, status="hidden", title="Different chair"
+        )
+        self.assertEqual(conflict.status_code, 409)
+
+    async def test_concurrent_different_payloads_only_create_one_listing(self):
+        key = uuid4()
+        responses = await asyncio.gather(
+            self.creation_request(key=key, title="First"),
+            self.creation_request(key=key, title="Second"),
+        )
+        self.assertEqual(
+            sorted(response.status_code for response in responses), [201, 409]
+        )
+        async with self.engine.connect() as connection:
+            self.assertEqual(
+                await connection.scalar(select(func.count()).select_from(Listing)),
+                len(self.fixtures) + 1,
+            )
+
+    async def test_keys_are_scoped_to_publisher_and_new_keys_allow_identical_listings(
+        self,
+    ):
+        key = uuid4()
+        first = await self.creation_request(key=key)
+        publisher = next(
+            item.data.publisher_id
+            for item in self.fixtures
+            if item.data.publisher_id != self.fixtures[0].data.publisher_id
+        )
+        second = await self.creation_request(key=key, publisher_id=publisher)
+        third = await self.creation_request()
+        for response in (first, second, third):
+            self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(second.json()["publisher"]["id"], str(publisher))
+        self.assertEqual(
+            len({response.json()["id"] for response in (first, second, third)}), 3
+        )
+
+    async def test_invalid_region_does_not_reserve_key_and_price_is_normalized(self):
+        key = uuid4()
+        invalid = await self.creation_request(key=key, region_id=str(uuid4()))
+        self.assertEqual(invalid.status_code, 422)
+        saved = await self.creation_request(key=key, price="45.250")
+        self.assertEqual(saved.status_code, 201, saved.text)
+        self.assertEqual(
+            (await self.creation_request(key=key, price="45.25")).json(), saved.json()
+        )
 
     async def test_pagination_orders_dates_then_uuid_and_preserves_total(self):
         # Force a date tie so the database UUID tie-breaker is exercised.

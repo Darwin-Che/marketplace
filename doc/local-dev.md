@@ -523,6 +523,13 @@ endpoints serialize the stored methods and distances.
 
 ### Database migrations
 
+Revision `0009_listing_idempotency` adds `listing_creations`, with a composite
+primary key on publisher and UUID idempotency key, a request fingerprint, and the
+original creation response. It supports safe retries of `POST /api/listings`,
+including concurrent requests. Apply it with `make db-migrate` before using the
+updated endpoint. Downgrading this revision drops retry records and preserves
+listings, users, and logistics; retained keys will no longer prevent duplicates.
+
 Alembic versions the schema in `services/marketplace/migrations`. It uses the
 same `PG*` settings as the connection check, with no credentials in
 `alembic.ini`. The initial revision, `0001_create_listings`, creates the core

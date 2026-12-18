@@ -1,6 +1,7 @@
 """SQLAlchemy storage models and metadata registration."""
 
 from app.models.listing import Listing
+from app.models.listing_creation import ListingCreation
 from app.models.listing_image import ListingImage
 from app.models.listing_logistics import ListingLogistics
 from app.models.region import Region
@@ -9,6 +10,7 @@ from app.models.user import User
 
 __all__ = [
     "Listing",
+    "ListingCreation",
     "ListingImage",
     "ListingLogistics",
     "Region",

@@ -26,6 +26,19 @@ export type ListingDraft = {
   hidden: boolean;
 };
 
+export function createEmptyDraft(): ListingDraft {
+  return {
+    title: "",
+    description: "",
+    price: "",
+    quantity: "",
+    region: null,
+    methods: [],
+    distances: { dropoff: "", delivery: "" },
+    hidden: false,
+  };
+}
+
 export type DraftErrors = Partial<
   Record<
     Exclude<keyof ListingDraft, "distances"> | `${DistanceMethod}Distance`,
