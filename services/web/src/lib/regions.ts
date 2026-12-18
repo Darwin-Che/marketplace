@@ -1,143 +1,60 @@
-import type { region } from "@/lib/api";
+import type { region } from "./api.ts";
 
-export type RegionOption = region & { state_name: string };
+export type RegionScope = { city: string; state_code: string };
 
-// Sample suggestions until the region endpoint is connected.
-export const mockRegions: RegionOption[] = [
-  {
-    id: "nyc",
-    state_name: "New York",
-    state_code: "NY",
-    city: "New York",
-    postal_code: null,
-    label: "New York, New York",
-  },
-  {
-    id: "nyc-10001",
-    state_name: "New York",
-    state_code: "NY",
-    city: "New York",
-    postal_code: "10001",
-    label: "New York, New York, 10001",
-  },
-  {
-    id: "nyc-10002",
-    state_name: "New York",
-    state_code: "NY",
-    city: "New York",
-    postal_code: "10002",
-    label: "New York, New York, 10002",
-  },
-  {
-    id: "albany",
-    state_name: "New York",
-    state_code: "NY",
-    city: "Albany",
-    postal_code: "12207",
-    label: "New York, Albany, 12207",
-  },
-  {
-    id: "sf",
-    state_name: "California",
-    state_code: "CA",
-    city: "San Francisco",
-    postal_code: "94103",
-    label: "California, San Francisco, 94103",
-  },
-  {
-    id: "la",
-    state_name: "California",
-    state_code: "CA",
-    city: "Los Angeles",
-    postal_code: "90012",
-    label: "California, Los Angeles, 90012",
-  },
-  {
-    id: "san-diego",
-    state_name: "California",
-    state_code: "CA",
-    city: "San Diego",
-    postal_code: "92101",
-    label: "California, San Diego, 92101",
-  },
-  {
-    id: "boston",
-    state_name: "Massachusetts",
-    state_code: "MA",
-    city: "Boston",
-    postal_code: "02108",
-    label: "Massachusetts, Boston, 02108",
-  },
-  {
-    id: "cambridge",
-    state_name: "Massachusetts",
-    state_code: "MA",
-    city: "Cambridge",
-    postal_code: "02139",
-    label: "Massachusetts, Cambridge, 02139",
-  },
-  {
-    id: "seattle",
-    state_name: "Washington",
-    state_code: "WA",
-    city: "Seattle",
-    postal_code: "98101",
-    label: "Washington, Seattle, 98101",
-  },
-  {
-    id: "chicago",
-    state_name: "Illinois",
-    state_code: "IL",
-    city: "Chicago",
-    postal_code: "60601",
-    label: "Illinois, Chicago, 60601",
-  },
-  {
-    id: "austin",
-    state_name: "Texas",
-    state_code: "TX",
-    city: "Austin",
-    postal_code: "78701",
-    label: "Texas, Austin, 78701",
-  },
-];
-
-const normalize = (value: string) => value.normalize("NFC").toLowerCase();
-
-export function rankRegions(
-  regions: RegionOption[],
-  query: string,
-): RegionOption[] {
-  const needle = normalize(query.trim());
-  return regions
-    .map((region) => {
-      const fields = [
-        region.postal_code ?? "",
-        region.city,
-        region.state_name,
-        region.state_code,
-      ];
-      const positions = fields.map((field) => normalize(field).indexOf(needle));
-      const statePositions = positions
-        .slice(2)
-        .filter((position) => position >= 0);
-      const scores = [
-        positions[0],
-        positions[1],
-        statePositions.length ? Math.min(...statePositions) : -1,
-      ];
-      const priority = needle
-        ? scores.findIndex((position) => position >= 0)
-        : 0;
-      return { region, priority, position: needle ? scores[priority] : 0 };
-    })
-    .filter(({ priority }) => priority >= 0)
-    .sort(
-      (a, b) =>
-        a.priority - b.priority ||
-        a.position - b.position ||
-        a.region.label.localeCompare(b.region.label, "en") ||
-        a.region.id.localeCompare(b.region.id, "en"),
+/** Fetch suggestions in the relevance order supplied by the API. */
+export async function searchRegions(
+  input: string,
+  signal: AbortSignal,
+  fetcher: typeof fetch = fetch,
+  scope?: RegionScope,
+): Promise<region[]> {
+  const query = input.trim();
+  if (!query) return [];
+  const params = new URLSearchParams({ input: query });
+  if (scope) {
+    params.set("city", scope.city);
+    params.set("state_code", scope.state_code);
+  }
+  const response = await fetcher(`/api/regions?${params}`, {
+    signal,
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(`Region search failed (HTTP ${response.status}).`);
+  }
+  const data: unknown = await response.json();
+  if (
+    !Array.isArray(data) ||
+    !data.every(
+      (item) =>
+        item !== null &&
+        typeof item === "object" &&
+        typeof item.id === "string" &&
+        typeof item.label === "string" &&
+        typeof item.city === "string" &&
+        typeof item.state_code === "string" &&
+        (item.postal_code === null || typeof item.postal_code === "string"),
     )
-    .map(({ region }) => region);
+  ) {
+    throw new Error("Region search returned an invalid response.");
+  }
+  return data;
+}
+
+/** Resolve the stored city-only region when a ZIP is selected first. */
+export async function findCityRegion(
+  option: region,
+  signal: AbortSignal,
+  fetcher: typeof fetch = fetch,
+): Promise<region> {
+  const matches = await searchRegions(option.city, signal, fetcher, option);
+  const city = matches.find(
+    (item) =>
+      item.postal_code === null &&
+      item.city === option.city &&
+      item.state_code === option.state_code,
+  );
+  if (!city) throw new Error("City region not found.");
+  return city;
 }
