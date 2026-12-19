@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query, Response
 
 from app.api.auth import CurrentUser
 from app.api.dependencies import Session
@@ -13,6 +13,7 @@ from app.repositories.listings import (
     create_listing,
     find_available_listing,
     list_available_listings,
+    list_published_listings,
 )
 from app.schemas.listing import CreateListing, Listing, ListingsResponse
 
@@ -72,6 +73,19 @@ async def get_listings(
 ) -> ListingsResponse:
     """Return available PostgreSQL listings, newest first. Keyword search is deferred."""
     return await list_available_listings(session, limit, offset)
+
+
+@router.get("/mine", response_model=ListingsResponse)
+async def get_my_listings(
+    user: CurrentUser,
+    session: Session,
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ListingsResponse:
+    """Return only the signed-in publisher's available listings."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await list_published_listings(session, user.id, limit, offset)
 
 
 @router.get(
