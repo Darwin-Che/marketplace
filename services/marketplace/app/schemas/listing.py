@@ -36,6 +36,7 @@ class CreateListing(BaseModel):
     quantity: int = Field(default=1, ge=1, le=2147483647, strict=True)
     region_id: UUID
     status: Literal["available", "hidden"] = "available"
+    image_ids: list[UUID] = Field(default_factory=list, max_length=5)
     logistics: list[CreateLogistics] = Field(min_length=1, max_length=3)
 
     @field_validator("title")
@@ -58,6 +59,13 @@ class CreateListing(BaseModel):
     def unique_methods(cls, value: list[CreateLogistics]) -> list[CreateLogistics]:
         if len({option.method for option in value}) != len(value):
             raise ValueError("Choose each logistics method only once")
+        return value
+
+    @field_validator("image_ids")
+    @classmethod
+    def unique_images(cls, value: list[UUID]) -> list[UUID]:
+        if len(set(value)) != len(value):
+            raise ValueError("Choose each image only once")
         return value
 
 

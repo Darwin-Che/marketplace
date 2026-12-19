@@ -32,6 +32,10 @@ services:
       PGPORT: "5432"
       PGDATABASE: marketplace
       PGUSER: marketplace
+      # Bucket/project are public identifiers; credentials are configured separately.
+      GCS_ASSET_BUCKET: ${GCS_ASSET_BUCKET:-marketplace-listing_images}
+      GCS_PROJECT_ID: ${GCS_PROJECT_ID:-secondhand-marketplace-516205}
+      GCS_SIGNING_SERVICE_ACCOUNT: ${GCS_SIGNING_SERVICE_ACCOUNT:-marketplace-images@secondhand-marketplace-516205.iam.gserviceaccount.com}
     healthcheck:
       test:
         - CMD

@@ -6,6 +6,7 @@ import type { Listing } from "@/lib/api";
 import { ListingDetailsFields } from "@/components/publish/listing-details-fields";
 import { PriceQuantityFields } from "@/components/publish/price-quantity-fields";
 import { ListingCreatedPreview } from "@/components/publish/listing-created-preview";
+import { ListingImages } from "@/components/publish/listing-images";
 import { LogisticsFields } from "@/components/publish/logistics-fields";
 import { RegionPicker } from "@/components/publish/region-picker";
 import {
@@ -24,6 +25,7 @@ export function PublishForm() {
   const [errors, setErrors] = useState<DraftErrors>({});
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [created, setCreated] = useState<Listing | null>(null);
   const submitterRef = useRef<ReturnType<typeof createListingSubmitter> | null>(
     null,
@@ -43,7 +45,7 @@ export function PublishForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || uploading) return;
     setSubmitError("");
     const result = prepareListing(draft);
     const validationErrors: DraftErrors = { ...result.errors };
@@ -64,7 +66,11 @@ export function PublishForm() {
       setErrors(validationErrors);
       requestAnimationFrame(() =>
         formRef.current
-          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+          ?.querySelector<HTMLElement>(
+            validationErrors.images
+              ? "[data-image-field]"
+              : '[aria-invalid="true"]',
+          )
           ?.focus(),
       );
       return;
@@ -127,6 +133,13 @@ export function PublishForm() {
           className="space-y-7 rounded-2xl border border-border bg-card p-5 disabled:opacity-70 sm:p-8"
         >
           <legend className="sr-only">Listing details</legend>
+          <ListingImages
+            images={draft.images}
+            onChange={(value) => updateDraft("images", value)}
+            onBusyChange={setUploading}
+            disabled={submitting}
+            error={errors.images}
+          />
           <ListingDetailsFields
             title={draft.title}
             description={draft.description}
@@ -163,7 +176,7 @@ export function PublishForm() {
             <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || uploading}
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-7 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting && (

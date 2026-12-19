@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0009_listing_idempotency"
+HEAD = "0010_image_assets"
 
 
 def run_command(connection, operation, *args):

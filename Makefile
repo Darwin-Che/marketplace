@@ -2,7 +2,8 @@
 
 # Shared command prefixes. Remote commands run on the VM, from this checkout.
 REMOTE_ENV_FILE ?= /etc/marketplace/remote.env
-LOCAL_COMPOSE = docker compose -f compose.yaml -f compose.local.yaml
+LOCAL_GCS_COMPOSE = $(wildcard compose.gcs.local.yaml)
+LOCAL_COMPOSE = docker compose -f compose.yaml -f compose.local.yaml$(if $(LOCAL_GCS_COMPOSE), -f $(LOCAL_GCS_COMPOSE))
 REMOTE_COMPOSE = docker compose --env-file "$(REMOTE_ENV_FILE)" -f compose.yaml -f compose.remote.yaml
 BACKEND_EXEC = $(LOCAL_COMPOSE) exec -T --user "$$(id -u):$$(id -g)" marketplace
 

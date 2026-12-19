@@ -93,3 +93,24 @@ async def current_user(
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+
+
+async def optional_current_user(
+    settings: Settings,
+    session: Session,
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
+    ] = None,
+    session_cookie: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+) -> User | None:
+    if not credentials and not session_cookie:
+        return None
+    try:
+        return await current_user(settings, session, credentials, session_cookie)
+    except HTTPException as error:
+        if error.status_code == 401:
+            return None
+        raise
+
+
+OptionalUser = Annotated[User | None, Depends(optional_current_user)]

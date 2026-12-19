@@ -9,6 +9,7 @@ from app.api.auth import CurrentUser
 from app.api.dependencies import Session
 from app.repositories.listings import (
     IdempotencyConflict,
+    InvalidAssets,
     create_listing,
     find_available_listing,
     list_available_listings,
@@ -30,13 +31,24 @@ async def post_listing(
     session: Session,
     idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
 ) -> Listing:
-    """Create a listing owned by the signed-in user, without images."""
+    """Create a listing owned by the signed-in user, attaching ready images."""
     try:
         listing = await create_listing(session, body, user, idempotency_key)
     except IdempotencyConflict:
         raise HTTPException(
             status_code=409,
             detail="This idempotency key was already used with different listing details.",
+        ) from None
+    except InvalidAssets:
+        raise HTTPException(
+            status_code=422,
+            detail=[
+                {
+                    "loc": ["body", "image_ids"],
+                    "type": "value_error",
+                    "msg": "Choose ready, unexpired images uploaded by your account.",
+                }
+            ],
         ) from None
     if listing is None:
         raise HTTPException(

@@ -7,7 +7,9 @@ endpoints through Caddy. The Next.js frontend lives in `services/web`.
 
 `POST /api/listings` creates a listing for the signed-in user using the session
 cookie or a bearer token. The publish form calls this endpoint through Caddy.
-Images are deferred: new listings return `images: []` and `cover_image: ""`.
+Images are optional. Uploads go directly to a private GCS bucket; the backend
+validates and sanitizes them before publication. New listings without images
+return `images: []` and `cover_image: ""`.
 The backend route is `/listings`; Caddy supplies the `/api` prefix.
 
 Creation requires an `Idempotency-Key` header containing a UUID. The publish form
@@ -35,6 +37,7 @@ Example request body (`region_id` must be a UUID returned by `/api/regions`):
   "quantity": 1,
   "region_id": "<selected-region-uuid>",
   "status": "available",
+  "image_ids": [],
   "logistics": [{ "method": "pickup", "max_distance_km": null }]
 }
 ```
@@ -50,6 +53,15 @@ Guests receive `401`, suspended accounts `403`, invalid fields or unknown region
 `422`, and database failures `503`. Hidden listings are saved but excluded from
 public listing and detail endpoints. Set `LISTINGS_SOURCE=api` when browsing
 saved listings; mock reads still show only demo data.
+
+The image flow is `POST /api/assets` → signed GCS `PUT` →
+`POST /api/assets/{id}/complete` → `POST /api/listings` with ordered `image_ids`.
+Completion is blocking: it returns `200` with `{id, status: "ready", url}` after
+processing, or an error. There is no status polling endpoint. Retrying completion
+of a ready asset returns the same result without processing it again. The browser
+keeps successful uploads, retries failures individually, and uploads at most two
+images concurrently. Up to five ready images can be attached; the first is the cover.
+See [GCS image setup](doc/local-dev.md#gcs-image-uploads) for credentials and CORS.
 
 `GET /api/regions?input=Boston` returns a JSON array of up to 20 matching
 regions. Digits-only input (including partial ZIPs such as `021`) matches postal

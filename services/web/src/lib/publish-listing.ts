@@ -13,9 +13,20 @@ export function limitUnicode(value: string, limit: number): string {
   return Array.from(value).slice(0, limit).join("");
 }
 
-export type ListingImage = { id: string; url: string; name: string };
+export type ListingImage = {
+  id: string;
+  url: string;
+  name: string;
+  file?: File;
+  assetId?: string;
+  uploaded?: boolean;
+  status?: "queued" | "uploading" | "processing" | "ready" | "failed";
+  progress?: number;
+  error?: string;
+};
 export type DistanceMethod = Exclude<Logistics["method"], "pickup">;
 export type ListingDraft = {
+  images: ListingImage[];
   title: string;
   description: string;
   price: string;
@@ -28,6 +39,7 @@ export type ListingDraft = {
 
 export function createEmptyDraft(): ListingDraft {
   return {
+    images: [],
     title: "",
     description: "",
     price: "",
@@ -46,6 +58,7 @@ export type DraftErrors = Partial<
   >
 >;
 export type CreateListingInput = {
+  image_ids: string[];
   title: string;
   description: string;
   price: string;
@@ -61,6 +74,13 @@ export function prepareListing(
   | { data: CreateListingInput; errors?: never }
   | { data?: never; errors: DraftErrors } {
   const errors: DraftErrors = {};
+  if (draft.images.length > MAX_LISTING_IMAGES)
+    errors.images = "You can include up to 5 images.";
+  else if (
+    draft.images.some((image) => image.status !== "ready" || !image.assetId)
+  )
+    errors.images =
+      "Wait for images to finish processing, or retry or remove failed images.";
   const title = draft.title.trim();
   const price = draft.price.trim() === "" ? 0 : Number(draft.price);
   const quantity = draft.quantity.trim() === "" ? 1 : Number(draft.quantity);
@@ -106,6 +126,7 @@ export function prepareListing(
 
   return {
     data: {
+      image_ids: draft.images.map((image) => image.assetId!),
       title,
       description: draft.description,
       price: price.toFixed(2),

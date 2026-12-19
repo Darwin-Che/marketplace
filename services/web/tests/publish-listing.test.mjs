@@ -8,6 +8,7 @@ import {
 
 function draft(overrides = {}) {
   return {
+    images: [],
     title: "A bike",
     description: "Good condition",
     price: "",
@@ -32,6 +33,7 @@ test("prepares a creation request without images or client-owned identity", () =
   assert.deepEqual(data, {
     title: "A bike",
     description: "Good condition",
+    image_ids: [],
     price: "0.00",
     quantity: 1,
     region_id: "nyc",
@@ -39,6 +41,26 @@ test("prepares a creation request without images or client-owned identity", () =
     logistics: [{ method: "pickup", max_distance_km: null }],
   });
   assert.equal(prepareListing(draft({ hidden: true })).data.status, "hidden");
+});
+
+test("publishes only ordered, ready asset IDs", () => {
+  const images = ["first", "second"].map((id) => ({
+    id,
+    assetId: id,
+    url: `blob:${id}`,
+    name: `${id}.png`,
+    status: "ready",
+  }));
+  assert.deepEqual(prepareListing(draft({ images })).data.image_ids, [
+    "first",
+    "second",
+  ]);
+  for (const status of ["queued", "uploading", "processing", "failed"]) {
+    assert.ok(
+      prepareListing(draft({ images: [{ ...images[0], status }] })).errors
+        .images,
+    );
+  }
 });
 
 test("validates database money and quantity limits before submitting", () => {

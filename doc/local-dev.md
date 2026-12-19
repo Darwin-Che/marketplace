@@ -521,7 +521,153 @@ the database foreign key's `ON DELETE CASCADE`. Existing listings can have no
 logistics rows; this migration does not choose methods for them. Listing
 endpoints serialize the stored methods and distances.
 
+### GCS image uploads
+
+Images are optional; listing reads and text-only publishing work without GCS.
+Image endpoints return `503` when storage is not configured. The default bucket is
+`marketplace-listing_images` in project `secondhand-marketplace-516205`; shell or
+remote environment settings can override these public identifiers. The bucket uses
+fine-grained access with public access prevention enabled. Our code uses IAM and
+signed URLs and does not require object ACL changes. Both raw uploads
+and sanitized images stay private; the app serves short-lived download redirects
+for available listings, or for the owner of a hidden/unpublished image.
+
+Configure the backend with:
+
+- `GCS_ASSET_BUCKET`: private bucket name.
+- `GCS_PROJECT_ID`: project ID (optional if ADC discovers it automatically).
+- `GCS_SIGNING_SERVICE_ACCOUNT`: signing service-account email, defaulting to
+  `marketplace-images@secondhand-marketplace-516205.iam.gserviceaccount.com`. Set this when
+  using credentials without a private signing key, such as a VM's attached service
+  account. The runtime needs permission to call IAM `signBlob` on this account.
+- Application Default Credentials (ADC). On GCE, use the VM's attached service
+  account. Locally, mount an ADC file read-only; never commit credentials.
+
+Both the runtime identity and the signed-URL identity need object read/create
+permissions for the bucket. Enable the IAM Service Account Credentials API when
+using IAM signing. For local ADC mounting, use `compose.gcs.example.yaml` as a
+Compose override and set `GCP_ADC_FILE` to an existing absolute file path.
+An ignored `compose.gcs.local.yaml` override is included automatically by local
+Make commands. Run the backend as the local credential file's owner when using
+this override, so the ADC file can keep its private permissions:
+
+The configured development machine currently mounts the dedicated
+`~/.config/gcloud/marketplace-image-adc.json` file, which impersonates the image
+service account using the authorized local CLI sign-in. The file stays outside
+the repository with mode `0600`, and the container mount is read-only. The local
+Compose override contains its path and host UID/GID, without credential contents.
+For a fresh machine, the standard impersonation login below creates the normal
+`application_default_credentials.json` file instead.
+
+For local development with service-account impersonation:
+
+1. Enable the **IAM Service Account Credentials API** in the GCS project.
+2. On the `marketplace-images` service account itself, grant **Service Account
+   Token Creator** (`roles/iam.serviceAccountTokenCreator`) to your Google login
+   and to `marketplace-images@secondhand-marketplace-516205.iam.gserviceaccount.com`.
+   Your login uses this to impersonate the account; the resulting service-account
+   credentials use it to sign upload/download URLs as that same account. Scope
+   these grants to the service account.
+3. With the Google Cloud CLI installed on the development machine, run:
+
+   ```sh
+   gcloud auth application-default login \
+     --impersonate-service-account=marketplace-images@secondhand-marketplace-516205.iam.gserviceaccount.com
+   ```
+
+   Complete the Google sign-in in your browser. Mount the resulting local ADC
+   file using the override below. No downloaded service-account private key is
+   required for this flow.
+
+```sh
+export GCS_PROJECT_ID=secondhand-marketplace-516205
+export GCS_ASSET_BUCKET=marketplace-listing_images
+export GCS_SIGNING_SERVICE_ACCOUNT=marketplace-images@secondhand-marketplace-516205.iam.gserviceaccount.com
+export GCP_ADC_FILE=/absolute/path/to/application_default_credentials.json
+export GCP_LOCAL_UID=$(id -u)
+export GCP_LOCAL_GID=$(id -g)
+cp compose.gcs.example.yaml compose.gcs.local.yaml
+docker compose -f compose.yaml -f compose.local.yaml -f compose.gcs.example.yaml \
+  up -d --build --force-recreate --no-deps --wait marketplace
+make db-migrate
+```
+
+Configure bucket CORS for the actual frontend origins and these upload headers
+(add the production origin when deploying):
+
+The local-origin policy is saved in `deploy/gcs/cors.local.json` and has been
+applied to `marketplace-listing_images`. To apply that policy on a fresh bucket,
+use your administrative CLI login:
+
+```sh
+gcloud storage buckets update gs://marketplace-listing_images \
+  --cors-file=deploy/gcs/cors.local.json \
+  --project=secondhand-marketplace-516205
+```
+
+The policy contents are:
+
+```json
+[
+  {
+    "origin": ["http://localhost:8080", "http://localhost:3000"],
+    "method": ["PUT"],
+    "responseHeader": ["Content-Type", "x-goog-if-generation-match"],
+    "maxAgeSeconds": 3600
+  }
+]
+```
+
+`POST /api/assets` accepts `{upload_id: <client UUID>, size: <bytes>}` and returns
+an asset ID, a ten-minute signed upload URL, required headers, and the asset's
+24-hour expiration. Repeating a reservation with the same owner/upload UUID
+returns the same asset. Each owner may have at most 20 outstanding unexpired
+uploads. URLs allow creation only, preventing overwrites. The 10 MB limit is
+checked from GCS metadata and the downloaded bytes during completion; the signed
+PUT does not enforce a storage-side maximum; upload-byte enforcement happens at
+completion.
+
+The blocking completion endpoint verifies ownership, expiration, actual size,
+and the exact GCS object generation. A bounded child process accepts only
+non-animated JPEG/PNG/WebP, rejects corrupt images, caps total pixels at 40 million
+and either dimension at 12,000, applies orientation, resizes to at most 2048×2048,
+and writes a fresh WebP without source metadata. Decoding has a 768 MB address
+space limit, a 10-second CPU limit, and a 12-second wall limit. GCS operations
+have timeouts and run outside the event loop. Each backend process accepts at
+most two simultaneous image processing operations; excess work returns a retryable
+`503`. Processing uses a recoverable
+two-minute lease and holds no database locks during GCS or decoding work.
+
+Publishing locks assets in ID order and attaches them in the same transaction
+as the listing and idempotency response. Asset IDs participate in the request
+fingerprint, including their order. Existing text-only fingerprints stay compatible.
+Images must be owned, ready, unexpired, and unattached. The database also makes
+each asset association unique. Stable `/api/assets/{id}/image` URLs are stored;
+expiring GCS download URLs are generated on demand and are not persisted.
+
+Image download URLs last 12 hours. Sanitized GCS objects use
+`Cache-Control: private, max-age=43200` for a 12-hour browser cache. The stable image
+endpoint returns a browser-cacheable redirect whose lifetime is bounded by the
+signed URL's remaining validity (with a one-second rounding margin), and by asset
+expiration for unattached images. `Vary: Cookie, Authorization` separates cached
+redirects between login sessions. Upload URLs retain their ten-minute lifetime.
+Previously downloaded images and issued download URLs can remain usable during
+this window after a listing is hidden or its access changes.
+
+Automatic cleanup is deferred. Expired assets cannot be attached, but their
+records and GCS objects remain. A future cleanup worker must lock eligible asset
+rows and mark them `deleting` before deleting objects; publishing rejects that
+state. Never put an age-only deletion rule on sanitized `images/` objects since
+they may be attached. A lifecycle rule scoped to `raw/` can remove originals
+after a grace period longer than the 24-hour upload lifetime and signed URL TTL.
+
 ### Database migrations
+
+Revision `0010_image_assets` adds owned upload records and unique asset references
+on listing images. Apply it before using image endpoints. Downgrading removes
+upload tracking and asset references but preserves listing image URLs and does
+not delete GCS objects; those URLs require the image endpoint and asset records
+to keep working.
 
 Revision `0009_listing_idempotency` adds `listing_creations`, with a composite
 primary key on publisher and UUID idempotency key, a request fingerprint, and the

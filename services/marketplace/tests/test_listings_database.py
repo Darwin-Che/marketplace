@@ -1,6 +1,7 @@
 import asyncio
 import os
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -15,8 +16,11 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app import main as api
 from app.api.auth import get_auth_settings
+from app.asset_storage import UploadMissing, get_asset_storage
 from app.auth_tokens import issue_session_token
 from app.db.session import create_database_engine, database_url
+from app.image_processing import InvalidImage
+from app.models.asset import Asset
 from app.models.listing import Listing
 from app.models.listing_creation import ListingCreation
 from app.models.listing_image import ListingImage
@@ -28,6 +32,24 @@ from seeds.users import read_users, seed_users
 from test_create_listing import listing_input
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+class FakeImageStorage:
+    error = None
+    calls = 0
+
+    def upload_ticket(self, key):
+        return "https://storage.example/upload", {"x-goog-if-generation-match": "0"}
+
+    def process(self, raw_key, processed_key, size):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return "101", "102"
+
+    def image_url(self, key, generation):
+        issued = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        return f"https://storage.example/processed.webp?X-Goog-Date={issued}&X-Goog-Expires=43200"
 
 
 @unittest.skipUnless(
@@ -100,6 +122,242 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
                 "Idempotency-Key": str(key or uuid4()),
             },
         )
+
+    def image_auth(self):
+        settings = make_settings()
+        api.app.dependency_overrides[get_auth_settings] = lambda: settings
+        self.addCleanup(api.app.dependency_overrides.clear)
+        storage = FakeImageStorage()
+        api.app.dependency_overrides[get_asset_storage] = lambda: storage
+        token = issue_session_token(str(self.fixtures[0].data.publisher_id), settings)
+        return storage, {"Authorization": f"Bearer {token}"}
+
+    async def test_blocking_completion_and_ordered_atomic_attachment(self):
+        storage, headers = self.image_auth()
+        ids = []
+        for _ in range(2):
+            body = {"upload_id": str(uuid4()), "size": 1024}
+            first = await self.client.post("/assets", json=body, headers=headers)
+            self.assertEqual(first.status_code, 201, first.text)
+            ticket = first.json()
+            repeat = await self.client.post("/assets", json=body, headers=headers)
+            self.assertEqual(repeat.json()["id"], ticket["id"])
+            asset_id = ticket["id"]
+            unfinished = await self.creation_request(image_ids=[asset_id])
+            self.assertEqual(unfinished.status_code, 422)
+            ready = await self.client.post(
+                f"/assets/{asset_id}/complete", headers=headers
+            )
+            self.assertEqual(ready.status_code, 200, ready.text)
+            self.assertEqual(ready.json()["status"], "ready")
+            self.assertEqual(
+                (
+                    await self.client.post(
+                        f"/assets/{asset_id}/complete", headers=headers
+                    )
+                ).json(),
+                ready.json(),
+            )
+            self.assertEqual(
+                (await self.client.get(f"/assets/{asset_id}/image")).status_code, 404
+            )
+            image_response = await self.client.get(
+                f"/assets/{asset_id}/image", headers=headers
+            )
+            self.assertEqual(image_response.status_code, 307)
+            self.assertEqual(image_response.headers["vary"], "Cookie, Authorization")
+            cache_seconds = int(
+                image_response.headers["cache-control"].split("max-age=")[1]
+            )
+            self.assertTrue(43190 <= cache_seconds <= 43199)
+            ids.insert(0, asset_id)
+        self.assertEqual(storage.calls, 2)
+        key = uuid4()
+        response = await self.creation_request(key=key, image_ids=ids)
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(
+            response.json()["images"],
+            [f"/api/assets/{asset_id}/image" for asset_id in ids],
+        )
+        self.assertEqual(
+            (await self.creation_request(key=key, image_ids=ids)).json(),
+            response.json(),
+        )
+        self.assertEqual((await self.creation_request(image_ids=ids)).status_code, 422)
+        for asset_id in ids:
+            self.assertEqual(
+                (await self.client.get(f"/assets/{asset_id}/image")).status_code, 307
+            )
+        async with self.engine.connect() as connection:
+            rows = (
+                await connection.execute(
+                    select(Asset.status, Asset.listing_id).where(
+                        Asset.id.in_([UUID(id) for id in ids])
+                    )
+                )
+            ).all()
+            self.assertTrue(
+                all(
+                    status == "attached" and str(listing_id) == response.json()["id"]
+                    for status, listing_id in rows
+                )
+            )
+
+    async def test_completion_failures_are_retryable_or_rejected(self):
+        storage, headers = self.image_auth()
+        for error, code, state in (
+            (UploadMissing(), 409, "pending"),
+            (RuntimeError("storage unavailable"), 503, "pending"),
+            (InvalidImage("Corrupt image"), 422, "failed"),
+        ):
+            asset_id = (
+                await self.client.post(
+                    "/assets",
+                    json={"upload_id": str(uuid4()), "size": 1024},
+                    headers=headers,
+                )
+            ).json()["id"]
+            storage.error = error
+            if code == 503:
+                with self.assertLogs("app", level="ERROR"):
+                    result = await self.client.post(
+                        f"/assets/{asset_id}/complete", headers=headers
+                    )
+            else:
+                result = await self.client.post(
+                    f"/assets/{asset_id}/complete", headers=headers
+                )
+            self.assertEqual(result.status_code, code, result.text)
+            async with self.engine.connect() as connection:
+                self.assertEqual(
+                    await connection.scalar(
+                        select(Asset.status).where(Asset.id == UUID(asset_id))
+                    ),
+                    state,
+                )
+            storage.error = None
+            retry = await self.client.post(
+                f"/assets/{asset_id}/complete", headers=headers
+            )
+            self.assertEqual(retry.status_code, 422 if state == "failed" else 200)
+
+    async def test_unattached_image_cache_is_limited_by_asset_expiration(self):
+        storage, headers = self.image_auth()
+        asset_id = (
+            await self.client.post(
+                "/assets", json={"upload_id": str(uuid4()), "size": 1}, headers=headers
+            )
+        ).json()["id"]
+        self.assertEqual(
+            (
+                await self.client.post(f"/assets/{asset_id}/complete", headers=headers)
+            ).status_code,
+            200,
+        )
+        async with self.engine.begin() as connection:
+            await connection.execute(
+                update(Asset)
+                .where(Asset.id == UUID(asset_id))
+                .values(expires_at=datetime.now(timezone.utc) + timedelta(minutes=2))
+            )
+        response = await self.client.get(f"/assets/{asset_id}/image", headers=headers)
+        self.assertEqual(response.status_code, 307)
+        cache_seconds = int(response.headers["cache-control"].split("max-age=")[1])
+        self.assertTrue(0 < cache_seconds <= 120)
+
+    async def test_asset_ownership_expiration_and_limits(self):
+        from datetime import datetime, timezone
+
+        storage, headers = self.image_auth()
+        self.assertEqual(
+            (
+                await self.client.post(
+                    "/assets", json={"upload_id": str(uuid4()), "size": 1}
+                )
+            ).status_code,
+            401,
+        )
+        for size in (0, 10 * 1024 * 1024 + 1, True):
+            self.assertEqual(
+                (
+                    await self.client.post(
+                        "/assets",
+                        json={"upload_id": str(uuid4()), "size": size},
+                        headers=headers,
+                    )
+                ).status_code,
+                422,
+            )
+        asset_id = (
+            await self.client.post(
+                "/assets", json={"upload_id": str(uuid4()), "size": 1}, headers=headers
+            )
+        ).json()["id"]
+        other = next(
+            item.data.publisher_id
+            for item in self.fixtures
+            if item.data.publisher_id != self.fixtures[0].data.publisher_id
+        )
+        stranger = {
+            "Authorization": "Bearer "
+            + issue_session_token(str(other), make_settings())
+        }
+        self.assertEqual(
+            (
+                await self.client.post(f"/assets/{asset_id}/complete", headers=stranger)
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            (
+                await self.creation_request(publisher_id=other, image_ids=[asset_id])
+            ).status_code,
+            422,
+        )
+        async with self.engine.begin() as connection:
+            await connection.execute(
+                update(Asset)
+                .where(Asset.id == UUID(asset_id))
+                .values(expires_at=datetime(2000, 1, 1, tzinfo=timezone.utc))
+            )
+        self.assertEqual(
+            (
+                await self.client.post(f"/assets/{asset_id}/complete", headers=headers)
+            ).status_code,
+            422,
+        )
+        self.assertEqual(storage.calls, 0)
+
+    async def test_completion_does_not_hold_database_lock_during_processing(self):
+        import threading
+
+        storage, headers = self.image_auth()
+        asset_id = (
+            await self.client.post(
+                "/assets", json={"upload_id": str(uuid4()), "size": 1}, headers=headers
+            )
+        ).json()["id"]
+        started, release = threading.Event(), threading.Event()
+
+        def process(*args):
+            started.set()
+            if not release.wait(5):
+                raise RuntimeError("Test processing timed out")
+            return "1", "2"
+
+        storage.process = process
+        first = asyncio.create_task(
+            self.client.post(f"/assets/{asset_id}/complete", headers=headers)
+        )
+        try:
+            self.assertTrue(await asyncio.to_thread(started.wait, 5))
+            second = await self.client.post(
+                f"/assets/{asset_id}/complete", headers=headers
+            )
+            self.assertEqual(second.status_code, 409)
+        finally:
+            release.set()
+        self.assertEqual((await first).status_code, 200)
 
     async def test_create_persists_listing_and_logistics_with_authenticated_owner(self):
         for status in ("available", "hidden"):
