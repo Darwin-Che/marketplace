@@ -139,7 +139,8 @@ With Node.js 24 or newer, npm, and Docker Compose installed:
 npm --prefix services/web ci
 make local
 make format-test # Format and fix lint in both apps, then run all unit tests
-make check       # Check web/backend formatting, lint, and all unit tests
+make typecheck   # Check web TypeScript types
+make check       # Check formatting, lint, TypeScript types, and all unit tests
 make deploy-test # Test deployment scripts without contacting GitHub or Docker
 ```
 

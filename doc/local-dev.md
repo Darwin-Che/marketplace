@@ -55,9 +55,10 @@ From the repository root:
 ```sh
 make format       # Apply formatting and automatic lint fixes to both apps
 make format-check # Check formatting and lint without changing files
+make typecheck    # Check web TypeScript types (also: make typecheck-web)
 make test         # Run web, backend, and deployment unit tests
 make format-test  # Format and fix lint, then run all unit tests
-make check        # Check formatting, lint, and run all unit tests
+make check        # Check formatting, lint, TypeScript types, and all unit tests
 make deploy-test  # Test remote deployment orchestration with stubbed commands
 ```
 
@@ -71,12 +72,16 @@ container to be running.
 `format` runs ESLint/Ruff with automatic fixes, then Prettier/Ruff formatting.
 Lint problems that cannot be fixed automatically fail the command. The
 read-only `format-check` runs both lint and formatting checks and is used by
-CI. `make check` combines those checks with all unit tests. The older
+CI. `make check` combines those checks with TypeScript checking and all unit
+tests. The older
 `lint`, `lint-web`, and `lint-backend` Make targets are aliases for the combined
 checks; `test-deploy` remains an alias for `deploy-test`.
 
 From `services/web`, the web-only commands are `npm run format`,
-`npm run format:check`, `npm test`, `npm run format:test`, and `npm run check`.
+`npm run format:check`, `npm run typecheck`, `npm test`, `npm run format:test`,
+and `npm run check`.
+Type checking runs `next typegen` before `tsc --noEmit` so generated Next.js
+types are available on a fresh checkout, including in CI.
 
 Unit tests use Node's built-in test runner. Add tests under `services/web/tests`
 with filenames ending in `.test.mjs`; nested directories are included. The tests

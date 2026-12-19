@@ -132,6 +132,14 @@ lint-web: format-check-web
 
 lint-backend: format-check-backend
 
+# Type checking
+.PHONY: typecheck typecheck-web
+
+typecheck: typecheck-web
+
+typecheck-web:
+	npm --prefix services/web run typecheck
+
 # Tests and combined checks
 .PHONY: test test-web test-backend deploy-test test-deploy format-test check
 
@@ -154,4 +162,4 @@ deploy-test:
 
 test-deploy: deploy-test
 
-check: format-check test
+check: format-check typecheck test
