@@ -1,6 +1,6 @@
 "use client";
 
-import { Flag, MessageCircle, Package } from "lucide-react";
+import { Flag, MessageCircle, Package, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ReportDialog } from "@/components/listing/report-dialog";
@@ -30,12 +30,20 @@ export function ListingActions({
     return (
       <div className="mt-6">
         <p className="text-sm text-muted-foreground">This is your listing.</p>
-        <Link
-          href="/my-listings"
-          className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <Package size={18} aria-hidden="true" /> Manage my listings
-        </Link>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <Link
+            href={`/listings/${encodeURIComponent(listingId)}/edit`}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <Pencil size={18} aria-hidden="true" /> Edit listing
+          </Link>
+          <Link
+            href="/my-listings"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <Package size={18} aria-hidden="true" /> Manage my listings
+          </Link>
+        </div>
       </div>
     );
   }
