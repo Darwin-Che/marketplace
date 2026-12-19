@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import func, select, update
@@ -9,8 +10,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
+from app.models.asset import Asset
 from app.models.listing import Listing
 from app.models.listing_creation import ListingCreation
+from app.models.listing_image import ListingImage
 from app.models.listing_logistics import ListingLogistics
 from app.models.region import Region
 from app.models.user import User
@@ -29,8 +32,15 @@ class IdempotencyConflict(Exception):
     """The same publisher reused a key with different listing details."""
 
 
+class InvalidAssets(Exception):
+    """Selected images are not ready, owned, or eligible for attachment."""
+
+
 def creation_hash(data: CreateListing) -> str:
     payload = data.model_dump(mode="json")
+    # Preserve fingerprints for text-only listings created before images existed.
+    if not data.image_ids:
+        payload.pop("image_ids")
     payload["price"] = format(data.price, ".2f")
     payload["logistics"] = sorted(
         payload["logistics"], key=lambda option: option["method"]
@@ -63,6 +73,25 @@ async def create_listing(
     region = await session.get(Region, data.region_id)
     if region is None:
         return None
+    assets = {}
+    if data.image_ids:
+        rows = (
+            await session.scalars(
+                select(Asset)
+                .where(
+                    Asset.id.in_(data.image_ids),
+                    Asset.owner_id == publisher.id,
+                )
+                .order_by(Asset.id)
+                .with_for_update()
+            )
+        ).all()
+        if len(rows) != len(data.image_ids) or any(
+            asset.status != "ready" or asset.expires_at <= datetime.now(timezone.utc)
+            for asset in rows
+        ):
+            raise InvalidAssets()
+        assets = {asset.id: asset for asset in rows}
     listing = Listing(
         title=data.title,
         description=data.description,
@@ -71,13 +100,19 @@ async def create_listing(
         status=data.status,
         publisher=publisher,
         region=region,
-        images=[],
+        images=[
+            ListingImage(asset_id=asset_id, url=assets[asset_id].url, position=position)
+            for position, asset_id in enumerate(data.image_ids)
+        ],
         logistics=[
             ListingLogistics(**option.model_dump()) for option in data.logistics
         ],
     )
     session.add(listing)
     await session.flush()
+    for asset in assets.values():
+        asset.status = "attached"
+        asset.listing_id = listing.id
     response = listing_response(listing)
     await session.execute(
         update(ListingCreation)

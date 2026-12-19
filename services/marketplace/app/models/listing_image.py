@@ -47,6 +47,11 @@ class ListingImage(Base):
     )
     listing: Mapped["Listing"] = relationship(back_populates="images")
     url: Mapped[str] = mapped_column(Text)
+    asset_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("assets.id", name="fk_listing_images_asset_id"),
+        unique=True,
+    )
     position: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

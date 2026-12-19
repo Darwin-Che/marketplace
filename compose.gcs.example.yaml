@@ -1,0 +1,15 @@
+# Optional local ADC mount. Copy to compose.gcs.local.yaml (gitignored) to have
+# Make commands include it automatically. GCP_ADC_FILE must exist on the host.
+# Set GCP_LOCAL_UID/GID to the ADC file owner's IDs so a mode-0600 file stays private.
+services:
+  marketplace:
+    user: "${GCP_LOCAL_UID:?Set GCP_LOCAL_UID}:${GCP_LOCAL_GID:?Set GCP_LOCAL_GID}"
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/gcp/adc.json
+    volumes:
+      - type: bind
+        source: ${GCP_ADC_FILE:?Set GCP_ADC_FILE to your existing ADC file}
+        target: /run/gcp/adc.json
+        read_only: true
+        bind:
+          create_host_path: false

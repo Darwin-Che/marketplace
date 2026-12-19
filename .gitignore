@@ -6,6 +6,7 @@
 .env.remote
 local.env
 remote.env
+compose.gcs.local.yaml
 
 # Local tooling and editor state.
 .idea/

@@ -23,6 +23,7 @@ import {
   moveImage,
   type ListingImage,
 } from "@/lib/publish-listing";
+import { MAX_UPLOAD_BYTES, uploadImages } from "@/lib/upload-images";
 
 type Props = {
   images: ListingImage[];
@@ -44,6 +45,7 @@ export function ListingImages({
   const ownedUrls = useRef(new Set<string>());
   const pendingUrls = useRef(new Set<string>());
   const mounted = useRef(false);
+  const controller = useRef<AbortController | null>(null);
   const busy = useRef(false);
   const dragId = useRef<string | null>(null);
   const pointer = useRef<{
@@ -66,6 +68,7 @@ export function ListingImages({
     const pending = pendingUrls.current;
     return () => {
       mounted.current = false;
+      controller.current?.abort();
       for (const url of [...owned, ...pending]) URL.revokeObjectURL(url);
       owned.clear();
       pending.clear();
@@ -103,13 +106,24 @@ export function ListingImages({
             notes.push(`${file.name} is not an image.`);
             return null;
           }
+          if (!file.size || file.size > MAX_UPLOAD_BYTES) {
+            notes.push(`${file.name} must be between 1 byte and 10 MB.`);
+            return null;
+          }
           const url = URL.createObjectURL(file);
           pendingUrls.current.add(url);
           try {
             const image = new window.Image();
             image.src = url;
             await image.decode();
-            return { id: crypto.randomUUID(), url, name: file.name };
+            return {
+              id: crypto.randomUUID(),
+              url,
+              name: file.name,
+              file,
+              status: "queued" as const,
+              progress: 0,
+            };
           } catch {
             notes.push(
               `${file.name} could not be opened. Try a JPG, PNG, or WebP image.`,
@@ -121,9 +135,7 @@ export function ListingImages({
         }),
       );
       if (!mounted.current) return;
-      const valid = results.filter(
-        (image): image is ListingImage => image !== null,
-      );
+      const valid = results.filter((image) => image !== null);
       for (const image of valid) {
         pendingUrls.current.delete(image.url);
         ownedUrls.current.add(image.url);
@@ -135,11 +147,37 @@ export function ListingImages({
       setAnnouncement(
         `${valid.length} image${valid.length === 1 ? "" : "s"} added.`,
       );
+      controller.current = new AbortController();
+      await uploadImages(valid, updateImage, controller.current.signal);
     } catch {
       if (mounted.current)
         setUploadError("The images could not be added. Please try again.");
       for (const url of pendingUrls.current) URL.revokeObjectURL(url);
       pendingUrls.current.clear();
+    } finally {
+      busy.current = false;
+      if (mounted.current) {
+        setAdding(false);
+        onBusyChange(false);
+      }
+    }
+  }
+
+  function updateImage(image: ListingImage) {
+    if (mounted.current)
+      onChange((current) =>
+        current.map((item) => (item.id === image.id ? image : item)),
+      );
+  }
+
+  async function retryImage(image: ListingImage) {
+    if (busy.current || disabled) return;
+    busy.current = true;
+    setAdding(true);
+    onBusyChange(true);
+    controller.current = new AbortController();
+    try {
+      await uploadImages([image], updateImage, controller.current.signal);
     } finally {
       busy.current = false;
       if (mounted.current) {
@@ -190,11 +228,16 @@ export function ListingImages({
   }
 
   return (
-    <div>
+    <div
+      data-image-field
+      tabIndex={-1}
+      aria-invalid={!!error}
+      aria-describedby={error ? "images-error" : "image-instructions"}
+    >
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-semibold">
           Images{" "}
-          <span className="font-normal text-muted-foreground">(required)</span>
+          <span className="font-normal text-muted-foreground">(optional)</span>
         </h2>
         <span className="text-xs text-muted-foreground">
           {images.length} / {MAX_LISTING_IMAGES}
@@ -210,12 +253,11 @@ export function ListingImages({
       <input
         ref={inputRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         multiple
         onChange={addImages}
         className="sr-only"
         aria-label="Choose listing images"
-        aria-required="true"
         aria-invalid={!!error}
         aria-describedby={error ? "images-error" : "image-instructions"}
         disabled={locked || images.length >= MAX_LISTING_IMAGES}
@@ -268,73 +310,96 @@ export function ListingImages({
               }}
               className={`relative w-28 shrink-0 rounded-xl ${draggedId === image.id ? "opacity-50 ring-2 ring-primary" : ""}`}
             >
-              <DialogTrigger
-                disabled={locked}
-                onClick={() => setPreviewId(image.id)}
-                className={`relative block aspect-square w-full overflow-hidden rounded-xl border bg-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring ${index === 0 ? "border-primary" : "border-border"}`}
-                aria-label={`View image ${index + 1}: ${image.name}${index === 0 ? ", cover image" : ""}`}
-              >
-                <Image
-                  src={image.url}
-                  alt={image.name}
-                  fill
-                  sizes="112px"
-                  unoptimized
-                  draggable={false}
-                  className="object-cover"
-                />
-              </DialogTrigger>
-              <button
-                type="button"
-                disabled={locked}
-                onClick={() => {
-                  onChange((current) =>
-                    current.filter(({ id }) => id !== image.id),
-                  );
-                  setUploadError("");
-                  setAnnouncement(
-                    `Image ${index + 1} removed. The first remaining image is the cover.`,
-                  );
-                }}
-                aria-label={`Delete image ${index + 1}: ${image.name}`}
-                className="absolute right-0 top-0 z-10 grid size-11 place-items-center rounded-tr-xl text-white disabled:opacity-50"
-              >
-                <span className="grid size-6 place-items-center rounded-full bg-red-600 shadow-sm">
-                  <X size={16} aria-hidden="true" />
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={locked}
-                onPointerDown={(event) => startPointer(event, image.id)}
-                onKeyDown={(event) => {
-                  const target =
-                    event.key === "ArrowLeft"
-                      ? index - 1
-                      : event.key === "ArrowRight"
-                        ? index + 1
-                        : event.key === "Home"
-                          ? 0
-                          : event.key === "End"
-                            ? images.length - 1
-                            : -1;
-                  if (target >= 0 && target < images.length) {
-                    event.preventDefault();
-                    reorder(image.id, images[target].id);
-                  }
-                }}
-                aria-label={`Reorder image ${index + 1}: ${image.name}`}
-                aria-describedby="image-instructions"
-                className="absolute bottom-0 left-0 z-10 grid size-11 touch-none cursor-grab place-items-center rounded-bl-xl text-white outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-              >
-                <span className="grid size-7 place-items-center rounded bg-black/65">
-                  <GripVertical size={18} aria-hidden="true" />
-                </span>
-              </button>
-              {index === 0 && (
-                <span className="pointer-events-none absolute bottom-2 right-2 rounded bg-primary px-1.5 py-1 text-[10px] font-semibold text-primary-foreground">
-                  Cover
-                </span>
+              <div className="relative">
+                <DialogTrigger
+                  disabled={locked}
+                  onClick={() => setPreviewId(image.id)}
+                  className={`relative block aspect-square w-full overflow-hidden rounded-xl border bg-secondary outline-none focus-visible:ring-2 focus-visible:ring-ring ${index === 0 ? "border-primary" : "border-border"}`}
+                  aria-label={`View image ${index + 1}: ${image.name}${index === 0 ? ", cover image" : ""}`}
+                >
+                  <Image
+                    src={image.url}
+                    alt={image.name}
+                    fill
+                    sizes="112px"
+                    unoptimized
+                    draggable={false}
+                    className="object-cover"
+                  />
+                </DialogTrigger>
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    onChange((current) =>
+                      current.filter(({ id }) => id !== image.id),
+                    );
+                    setUploadError("");
+                    setAnnouncement(
+                      `Image ${index + 1} removed. The first remaining image is the cover.`,
+                    );
+                  }}
+                  aria-label={`Delete image ${index + 1}: ${image.name}`}
+                  className="absolute right-0 top-0 z-10 grid size-11 place-items-center rounded-tr-xl text-white disabled:opacity-50"
+                >
+                  <span className="grid size-6 place-items-center rounded-full bg-red-600 shadow-sm">
+                    <X size={16} aria-hidden="true" />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={locked}
+                  onPointerDown={(event) => startPointer(event, image.id)}
+                  onKeyDown={(event) => {
+                    const target =
+                      event.key === "ArrowLeft"
+                        ? index - 1
+                        : event.key === "ArrowRight"
+                          ? index + 1
+                          : event.key === "Home"
+                            ? 0
+                            : event.key === "End"
+                              ? images.length - 1
+                              : -1;
+                    if (target >= 0 && target < images.length) {
+                      event.preventDefault();
+                      reorder(image.id, images[target].id);
+                    }
+                  }}
+                  aria-label={`Reorder image ${index + 1}: ${image.name}`}
+                  aria-describedby="image-instructions"
+                  className="absolute bottom-0 left-0 z-10 grid size-11 touch-none cursor-grab place-items-center rounded-bl-xl text-white outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+                >
+                  <span className="grid size-7 place-items-center rounded bg-black/65">
+                    <GripVertical size={18} aria-hidden="true" />
+                  </span>
+                </button>
+                {index === 0 && (
+                  <span className="pointer-events-none absolute bottom-2 right-2 rounded bg-primary px-1.5 py-1 text-[10px] font-semibold text-primary-foreground">
+                    Cover
+                  </span>
+                )}
+              </div>
+              <p role="status" className="mt-1 text-xs text-muted-foreground">
+                {image.status === "uploading"
+                  ? `Uploading ${image.progress ?? 0}%`
+                  : image.status === "processing"
+                    ? "Processing…"
+                    : image.status === "ready"
+                      ? "Ready"
+                      : image.status === "failed"
+                        ? image.error
+                        : "Queued"}
+              </p>
+              {image.status === "failed" && (
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => retryImage(image)}
+                  className="mt-1 min-h-8 text-xs font-semibold text-primary underline disabled:opacity-50"
+                >
+                  Retry
+                </button>
               )}
             </li>
           ))}
@@ -349,7 +414,7 @@ export function ListingImages({
               className={`flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/40 text-sm text-muted-foreground outline-none hover:border-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${error ? "border-destructive" : "border-input"}`}
             >
               <Plus size={24} aria-hidden="true" />
-              <span>{adding ? "Opening…" : "Add images"}</span>
+              <span>{adding ? "Uploading…" : "Add images"}</span>
             </button>
           </li>
         </ul>

@@ -51,6 +51,8 @@ export async function createListing(
             error.msg;
         } else if (field === "region_id") {
           fields.region = error.msg;
+        } else if (field === "image_ids") {
+          fields.images = error.msg;
         } else if (field === "logistics") {
           const method = input.logistics[error.loc[2]]?.method;
           if (method === "dropoff" || method === "delivery") {
