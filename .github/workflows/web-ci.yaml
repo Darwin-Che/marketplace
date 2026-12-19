@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   checks:
-    name: Formatting, lint, types, and unit tests
+    name: CI
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
