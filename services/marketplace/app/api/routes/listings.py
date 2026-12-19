@@ -1,21 +1,30 @@
-"""Public listing reads and authenticated listing creation."""
+"""Public listing reads and owner-only listing management."""
 
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Query, Response
 
-from app.api.auth import CurrentUser
+from app.api.auth import CurrentUser, OptionalUser
 from app.api.dependencies import Session
 from app.repositories.listings import (
     IdempotencyConflict,
     InvalidAssets,
+    InvalidRegion,
     create_listing,
     find_available_listing,
+    find_owned_listing,
     list_available_listings,
     list_published_listings,
+    update_listing,
 )
-from app.schemas.listing import CreateListing, Listing, ListingsResponse
+from app.schemas.listing import (
+    CreateListing,
+    EditableListing,
+    Listing,
+    ListingsResponse,
+    UpdateListing,
+)
 
 router = APIRouter(prefix="/listings", tags=["listings"])
 
@@ -83,7 +92,7 @@ async def get_my_listings(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ListingsResponse:
-    """Return only the signed-in publisher's available listings."""
+    """Return only the signed-in publisher's listings, in every status."""
     response.headers["Cache-Control"] = "private, no-store"
     return await list_published_listings(session, user.id, limit, offset)
 
@@ -93,13 +102,57 @@ async def get_my_listings(
     response_model=Listing,
     responses={404: {"description": "Listing not found or unavailable"}},
 )
-async def get_listing(listing_id: str, session: Session) -> Listing:
-    """Return one available PostgreSQL listing by its UUID."""
+async def get_listing(
+    listing_id: str, session: Session, user: OptionalUser, response: Response
+) -> Listing:
+    """Public items are visible to everyone; private items only to their owner."""
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Cookie, Authorization"
     try:
         parsed_id = UUID(listing_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Listing not found") from None
     listing = await find_available_listing(session, parsed_id)
+    if listing is None and user is not None:
+        listing = await find_owned_listing(session, parsed_id, user.id)
+    if listing is None:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    return listing
+
+
+@router.get("/{listing_id}/edit", response_model=EditableListing)
+async def get_listing_for_edit(
+    listing_id: UUID, user: CurrentUser, session: Session, response: Response
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    listing = await find_owned_listing(session, listing_id, user.id)
+    if listing is None:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    return listing
+
+
+@router.put("/{listing_id}", response_model=EditableListing)
+async def put_listing(
+    listing_id: UUID,
+    body: UpdateListing,
+    user: CurrentUser,
+    session: Session,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        listing = await update_listing(session, listing_id, user.id, body)
+    except (InvalidAssets, InvalidRegion) as error:
+        field = "image_ids" if isinstance(error, InvalidAssets) else "region_id"
+        message = (
+            "Choose existing listing images or ready, unexpired uploads from your account."
+            if field == "image_ids"
+            else "Select an existing region from the suggestions."
+        )
+        raise HTTPException(
+            status_code=422,
+            detail=[{"loc": ["body", field], "type": "value_error", "msg": message}],
+        ) from None
     if listing is None:
         raise HTTPException(status_code=404, detail="Listing not found")
     return listing

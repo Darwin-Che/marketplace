@@ -1,4 +1,4 @@
-import type { Listing, ListingsResponse } from "@/lib/api";
+import type { EditableListing, Listing, ListingsResponse } from "@/lib/api";
 import type { ListingsQuery } from "./shared.ts";
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -52,6 +52,30 @@ export function parseListingResponse(data: unknown, id: string): Listing {
     throw new Error("Listings API returned an invalid listing response.");
   }
   return data;
+}
+
+export function parseViewerListingResponse(data: unknown, id: string): Listing {
+  if (!isListing(data) || data.id !== id) {
+    throw new Error("Listings API returned an invalid listing response.");
+  }
+  return data;
+}
+
+export function parseEditableListingResponse(
+  data: unknown,
+  id: string,
+): EditableListing {
+  const listing = parseViewerListingResponse(data, id);
+  if (
+    !record(data) ||
+    !Array.isArray(data.image_ids) ||
+    data.image_ids.length !== listing.images.length ||
+    !data.image_ids.every((imageId) => typeof imageId === "string") ||
+    new Set(data.image_ids).size !== data.image_ids.length
+  ) {
+    throw new Error("Listings API returned an invalid edit response.");
+  }
+  return data as EditableListing;
 }
 
 export function parseCreatedListingResponse(data: unknown): Listing {

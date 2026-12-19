@@ -1,4 +1,9 @@
-import type { Logistics, region } from "@/lib/api";
+import type {
+  EditableListing,
+  ListingStatus,
+  Logistics,
+  region,
+} from "@/lib/api";
 
 export const MAX_LISTING_IMAGES = 5;
 export const TITLE_LIMIT = 30;
@@ -34,7 +39,7 @@ export type ListingDraft = {
   region: region | null;
   methods: Logistics["method"][];
   distances: Record<DistanceMethod, string>;
-  hidden: boolean;
+  status: ListingStatus;
 };
 
 export function createEmptyDraft(): ListingDraft {
@@ -47,8 +52,56 @@ export function createEmptyDraft(): ListingDraft {
     region: null,
     methods: [],
     distances: { dropoff: "", delivery: "" },
-    hidden: false,
+    status: "available",
   };
+}
+
+export function createListingDraft(listing: EditableListing): ListingDraft {
+  const distances = { dropoff: "", delivery: "" };
+  for (const option of listing.logistics) {
+    if (option.method !== "pickup")
+      distances[option.method] = String(option.max_distance_km ?? "");
+  }
+  return {
+    images: listing.images.map((url, index) => ({
+      id: listing.image_ids[index],
+      assetId: listing.image_ids[index],
+      url,
+      name: `Image ${index + 1}`,
+      status: "ready",
+    })),
+    title: listing.title,
+    description: listing.description ?? "",
+    price: String(listing.price),
+    quantity: String(listing.quantity),
+    region: listing.region,
+    methods: listing.logistics.map((option) => option.method),
+    distances,
+    status: listing.status,
+  };
+}
+
+/** Compare editable values, ignoring image upload progress and display metadata. */
+export function hasListingChanges(
+  draft: ListingDraft,
+  listing: EditableListing,
+): boolean {
+  function values(value: ListingDraft) {
+    return JSON.stringify({
+      title: value.title,
+      description: value.description,
+      price: value.price,
+      quantity: value.quantity,
+      region: value.region?.id ?? null,
+      images: value.images.map((image) => image.assetId ?? image.id),
+      logistics: [...value.methods].sort().map((method) => ({
+        method,
+        distance: method === "pickup" ? null : value.distances[method],
+      })),
+      status: value.status,
+    });
+  }
+  return values(draft) !== values(createListingDraft(listing));
 }
 
 export type DraftErrors = Partial<
@@ -57,7 +110,7 @@ export type DraftErrors = Partial<
     string
   >
 >;
-export type CreateListingInput = {
+export type ListingInput = {
   image_ids: string[];
   title: string;
   description: string;
@@ -65,15 +118,21 @@ export type CreateListingInput = {
   quantity: number;
   region_id: string;
   logistics: Logistics[];
+  status: ListingStatus;
+};
+
+export type CreateListingInput = Omit<ListingInput, "status"> & {
   status: "available" | "hidden";
 };
 
 export function prepareListing(
   draft: ListingDraft,
 ):
-  | { data: CreateListingInput; errors?: never }
+  | { data: ListingInput; errors?: never }
   | { data?: never; errors: DraftErrors } {
   const errors: DraftErrors = {};
+  if (!["available", "hidden", "sold", "archived"].includes(draft.status))
+    errors.status = "Choose a valid listing status.";
   if (draft.images.length > MAX_LISTING_IMAGES)
     errors.images = "You can include up to 5 images.";
   else if (
@@ -132,7 +191,7 @@ export function prepareListing(
       price: price.toFixed(2),
       quantity,
       region_id: draft.region!.id,
-      status: draft.hidden ? "hidden" : "available",
+      status: draft.status,
       logistics: [...new Set(draft.methods)].map((method) => ({
         method,
         max_distance_km:

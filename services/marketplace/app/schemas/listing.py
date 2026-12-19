@@ -69,6 +69,10 @@ class CreateListing(BaseModel):
         return value
 
 
+class UpdateListing(CreateListing):
+    status: Literal["available", "hidden", "sold", "archived"] = "available"
+
+
 class Publisher(BaseModel):
     id: str
     name: str
@@ -101,6 +105,11 @@ class Listing(BaseModel):
     region: Region
     created_at: AwareDatetime
     updated_at: AwareDatetime
+
+
+class EditableListing(Listing):
+    # Ordered existing image row IDs; updates may mix these with new upload IDs.
+    image_ids: list[UUID]
 
 
 class ListingsResponse(BaseModel):

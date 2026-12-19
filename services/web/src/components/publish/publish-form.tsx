@@ -1,8 +1,12 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useRef, useState, type FormEvent, type SetStateAction } from "react";
-import type { Listing } from "@/lib/api";
+import type { EditableListing, Listing, ListingStatus } from "@/lib/api";
+import { saveListing } from "@/lib/edit-listing";
+import { fieldClass } from "@/components/publish/form-fields";
 import { ListingDetailsFields } from "@/components/publish/listing-details-fields";
 import { PriceQuantityFields } from "@/components/publish/price-quantity-fields";
 import { ListingCreatedPreview } from "@/components/publish/listing-created-preview";
@@ -15,13 +19,28 @@ import {
 } from "@/lib/create-listing";
 import {
   createEmptyDraft,
+  createListingDraft,
+  hasListingChanges,
   prepareListing,
   type ListingDraft,
   type DraftErrors,
 } from "@/lib/publish-listing";
 
-export function PublishForm() {
-  const [draft, setDraft] = useState(createEmptyDraft);
+export function PublishForm({
+  initialListing,
+}: {
+  initialListing?: EditableListing;
+}) {
+  const editing = !!initialListing;
+  const router = useRouter();
+  const [draft, setDraft] = useState(() =>
+    initialListing ? createListingDraft(initialListing) : createEmptyDraft(),
+  );
+  const [status, setStatus] = useState<ListingStatus>(
+    initialListing?.status ?? "available",
+  );
+  const [saved, setSaved] = useState(false);
+  const [savedListing, setSavedListing] = useState(initialListing);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -32,11 +51,17 @@ export function PublishForm() {
   );
   const formRef = useRef<HTMLFormElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
+  const canReturnToListings =
+    !!savedListing &&
+    !submitting &&
+    !uploading &&
+    !hasListingChanges(draft, status, savedListing);
 
   function updateDraft<K extends keyof ListingDraft>(
     field: K,
     value: SetStateAction<ListingDraft[K]>,
   ) {
+    setSaved(false);
     setDraft((current) => ({
       ...current,
       [field]: typeof value === "function" ? value(current[field]) : value,
@@ -47,6 +72,7 @@ export function PublishForm() {
     event.preventDefault();
     if (submitting || uploading) return;
     setSubmitError("");
+    setSaved(false);
     const result = prepareListing(draft);
     const validationErrors: DraftErrors = { ...result.errors };
     for (const field of [
@@ -78,9 +104,20 @@ export function PublishForm() {
     setErrors({});
     setSubmitting(true);
     try {
-      submitterRef.current ??= createListingSubmitter();
-      const response = await submitterRef.current(result.data);
-      setCreated(response);
+      if (initialListing) {
+        const response = await saveListing(initialListing.id, {
+          ...result.data,
+          status,
+        });
+        setDraft(createListingDraft(response));
+        setSavedListing(response);
+        setSaved(true);
+        router.refresh();
+      } else {
+        submitterRef.current ??= createListingSubmitter();
+        const response = await submitterRef.current(result.data);
+        setCreated(response);
+      }
       requestAnimationFrame(() => {
         successRef.current?.focus();
         successRef.current?.scrollIntoView({
@@ -92,7 +129,9 @@ export function PublishForm() {
       setSubmitError(
         error instanceof ListingRequestError
           ? error.message
-          : "Your listing could not be created. Please try again.",
+          : editing
+            ? "Your listing could not be saved. Please try again."
+            : "Your listing could not be created. Please try again.",
       );
       if (error instanceof ListingRequestError) {
         setErrors(error.fields);
@@ -168,12 +207,48 @@ export function PublishForm() {
             errors={errors}
           />
           <div className="border-t border-border pt-6">
+            {editing && (
+              <div className="mb-5">
+                <label
+                  htmlFor="listing-status"
+                  className="text-sm font-semibold"
+                >
+                  Status
+                </label>
+                <select
+                  id="listing-status"
+                  name="status"
+                  value={status}
+                  onChange={(event) => {
+                    setStatus(event.target.value as ListingStatus);
+                    setSaved(false);
+                  }}
+                  className={fieldClass}
+                >
+                  <option value="available">Available</option>
+                  <option value="hidden">Hidden</option>
+                  <option value="sold">Sold</option>
+                  <option value="archived">Archive</option>
+                </select>
+              </div>
+            )}
+            {editing && (
+              <p role="status" className="mb-4 min-h-5 text-sm text-primary">
+                {saved ? "Listing saved." : ""}
+              </p>
+            )}
             {(Object.keys(errors).length > 0 || submitError) && (
               <p role="alert" className="mb-4 text-sm text-destructive">
                 {submitError || "Please check the highlighted fields."}
               </p>
             )}
-            <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              className={
+                editing
+                  ? "flex flex-wrap items-center gap-3"
+                  : "flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between"
+              }
+            >
               <button
                 type="submit"
                 disabled={submitting || uploading}
@@ -186,20 +261,39 @@ export function PublishForm() {
                     className="animate-spin"
                   />
                 )}
-                {submitting ? "Creating…" : "Create"}
+                {editing
+                  ? submitting
+                    ? "Saving…"
+                    : "Save"
+                  : submitting
+                    ? "Creating…"
+                    : "Create"}
               </button>
-              <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  name="hidden"
-                  checked={draft.hidden}
-                  onChange={(event) =>
-                    updateDraft("hidden", event.target.checked)
-                  }
-                  className="size-5 rounded border-input accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                />{" "}
-                Create with Hidden status
-              </label>
+              {editing && (
+                <Link
+                  href="/my-listings"
+                  inert={!canReturnToListings}
+                  aria-hidden={!canReturnToListings}
+                  tabIndex={canReturnToListings ? undefined : -1}
+                  className={`inline-flex min-h-12 items-center justify-center rounded-lg border border-border px-4 text-sm font-semibold hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${canReturnToListings ? "" : "invisible"}`}
+                >
+                  Back to My listings
+                </Link>
+              )}
+              {!editing && (
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    name="hidden"
+                    checked={draft.hidden}
+                    onChange={(event) =>
+                      updateDraft("hidden", event.target.checked)
+                    }
+                    className="size-5 rounded border-input accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  />{" "}
+                  Create with Hidden status
+                </label>
+              )}
             </div>
           </div>
         </fieldset>

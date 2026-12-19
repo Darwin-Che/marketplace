@@ -1,4 +1,4 @@
-import { PublishForm } from "@/components/publish/publish-form";
+import { ListingForm } from "@/components/publish/listing-form";
 
 export default function PublishPage() {
   return (
@@ -12,7 +12,7 @@ export default function PublishPage() {
       <p className="mt-2 text-sm text-muted-foreground sm:text-base">
         Give something a new home. Share what you’re selling with the community.
       </p>
-      <PublishForm />
+      <ListingForm />
     </section>
   );
 }

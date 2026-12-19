@@ -31,7 +31,7 @@ export type region = {
  * Available is the common public listing.
  * Hidden is temporary hiding a listing, but it is still shown on publish management portal.
  * Sold is a listing that has been sold, it is still shown on publish management portal.
- * Archived is the listing that has been archived, it is not shown on publish management portal by default.
+ * Archived listings remain visible in the publisher's management portal.
  */
 export type ListingStatus = "available" | "hidden" | "sold" | "archived";
 
@@ -70,3 +70,5 @@ export type ListingsResponse = {
   limit: number;
   offset: number;
 };
+
+export type EditableListing = Listing & { image_ids: string[] };
