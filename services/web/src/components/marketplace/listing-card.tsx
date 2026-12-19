@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { Listing } from "@/lib/api";
 import { RelativeTime } from "@/components/marketplace/relative-time";
+import { cn } from "@/lib/utils";
 
 const priceFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -10,11 +11,20 @@ const priceFormatter = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 0,
 });
 
-export function ListingCard({ listing }: { listing: Listing }) {
+export function ListingCard({
+  listing,
+  className,
+}: {
+  listing: Listing;
+  className?: string;
+}) {
   return (
     <article
       aria-labelledby={`listing-${listing.id}`}
-      className="relative grid min-w-0 grid-cols-[88px_minmax(0,1fr)] items-start gap-3 rounded-xl border border-border bg-card p-3 shadow-[0_2px_8px_#20252204] transition-colors hover:border-ring/50 sm:grid-cols-[112px_minmax(0,1fr)] sm:gap-4 sm:p-4"
+      className={cn(
+        "relative grid min-w-0 grid-cols-[88px_minmax(0,1fr)] items-start gap-3 rounded-xl border border-border bg-card p-3 shadow-[0_2px_8px_#20252204] transition-colors hover:border-ring/50 sm:grid-cols-[112px_minmax(0,1fr)] sm:gap-4 sm:p-4",
+        className,
+      )}
     >
       <div className="relative aspect-square overflow-hidden rounded-lg bg-secondary">
         {listing.cover_image ? (

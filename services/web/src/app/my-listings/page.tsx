@@ -58,7 +58,7 @@ async function MyListings({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
       {page.items.length ? (
-        <ListingGrid listings={page.items} />
+        <ListingGrid listings={page.items} showPublisherControls />
       ) : (
         <div role="status" className="text-muted-foreground">
           <p>
