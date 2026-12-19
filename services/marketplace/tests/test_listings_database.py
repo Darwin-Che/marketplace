@@ -514,7 +514,9 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             (await self.creation_request(key=key, price="45.25")).json(), saved.json()
         )
 
-    async def test_my_listings_are_scoped_to_owner_and_available_with_pagination(self):
+    async def test_my_listings_are_scoped_to_owner_in_all_statuses_with_pagination(
+        self,
+    ):
         publisher = self.fixtures[0].data.publisher_id
         headers = {
             "Authorization": "Bearer "
@@ -534,7 +536,7 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
                 update(Listing).where(Listing.id == own[0].id).values(status="hidden")
             )
         expected = sorted(
-            own[1:], key=lambda item: (item.created_at, item.id), reverse=True
+            own, key=lambda item: (item.created_at, item.id), reverse=True
         )
         first = await self.client.get("/listings/mine?limit=1", headers=headers)
         self.assertEqual(first.status_code, 200, first.text)
@@ -552,6 +554,187 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertTrue(
             all(item["publisher"]["id"] == str(publisher) for item in rest["items"])
+        )
+
+    async def test_edit_all_fields_and_statuses_preserves_publication_date_and_privacy(
+        self,
+    ):
+        _, headers = self.image_auth()
+        listing_id = str(self.fixtures[0].data.id)
+        url = f"/listings/{listing_id}"
+        initial = (await self.client.get(url + "/edit", headers=headers)).json()
+        other = next(
+            item.data
+            for item in self.fixtures
+            if item.data.publisher_id != self.fixtures[0].data.publisher_id
+        )
+        stranger = {
+            "Authorization": "Bearer "
+            + issue_session_token(str(other.publisher_id), make_settings())
+        }
+        other_region = (await self.client.get(f"/listings/{other.id}")).json()[
+            "region"
+        ]["id"]
+        body = listing_input(
+            region_id=other_region,
+            image_ids=initial["image_ids"],
+            title="Edited chair",
+            price="12.50",
+            quantity=4,
+            description="Updated description",
+            logistics=[{"method": "delivery", "max_distance_km": 25}],
+        )
+        for status in ("hidden", "sold", "archived", "available"):
+            body["status"] = status
+            saved = await self.client.put(url, headers=headers, json=body)
+            self.assertEqual(saved.status_code, 200, saved.text)
+            item = saved.json()
+            self.assertEqual(item["created_at"], initial["created_at"])
+            self.assertNotEqual(item["updated_at"], initial["updated_at"])
+            self.assertEqual(item["title"], "Edited chair")
+            self.assertEqual(item["description"], "Updated description")
+            self.assertEqual((item["price"], item["quantity"]), (12.5, 4))
+            self.assertEqual(item["region"]["id"], other_region)
+            self.assertEqual(
+                item["logistics"], [{"method": "delivery", "max_distance_km": 25}]
+            )
+            self.assertEqual(item["images"], initial["images"])
+            self.assertEqual(item["image_ids"], initial["image_ids"])
+            self.assertEqual(item["status"], status)
+            self.assertEqual(
+                (await self.client.get(url)).status_code,
+                200 if status == "available" else 404,
+            )
+            self.assertEqual(
+                (await self.client.get(url, headers=stranger)).status_code,
+                200 if status == "available" else 404,
+            )
+            self.assertEqual(
+                (await self.client.get(url, headers=headers)).status_code, 200
+            )
+            self.assertEqual(
+                (await self.client.get(url + "/edit", headers=stranger)).status_code,
+                404,
+            )
+            self.assertEqual(
+                (await self.client.put(url, headers=stranger, json=body)).status_code,
+                404,
+            )
+            own = (
+                await self.client.get("/listings/mine?limit=100", headers=headers)
+            ).json()
+            self.assertIn(listing_id, [row["id"] for row in own["items"]])
+        self.assertEqual((await self.client.put(url, json=body)).status_code, 401)
+        for extra in (
+            {"created_at": initial["created_at"]},
+            {"publisher_id": str(other.publisher_id)},
+            {"status": "invalid"},
+            {"image_ids": initial["image_ids"] * 2},
+        ):
+            self.assertEqual(
+                (
+                    await self.client.put(url, headers=headers, json=body | extra)
+                ).status_code,
+                422,
+            )
+
+    async def test_edit_images_reorder_remove_attach_and_retry_without_reupload(self):
+        _, headers = self.image_auth()
+        listing_id = str(self.fixtures[0].data.id)
+        url = f"/listings/{listing_id}"
+        initial = (await self.client.get(url + "/edit", headers=headers)).json()
+        new_ids = []
+        for _ in range(2):
+            ticket = (
+                await self.client.post(
+                    "/assets",
+                    headers=headers,
+                    json={"upload_id": str(uuid4()), "size": 1},
+                )
+            ).json()
+            ready = await self.client.post(
+                f"/assets/{ticket['id']}/complete", headers=headers
+            )
+            self.assertEqual(ready.status_code, 200, ready.text)
+            new_ids.append(ticket["id"])
+        body = listing_input(
+            region_id=initial["region"]["id"],
+            image_ids=[new_ids[0], *initial["image_ids"], new_ids[1]],
+        )
+        first = await self.client.put(url, headers=headers, json=body)
+        self.assertEqual(first.status_code, 200, first.text)
+        saved = first.json()
+        retry = await self.client.put(url, headers=headers, json=body)
+        self.assertEqual(retry.status_code, 200, retry.text)
+        self.assertEqual(retry.json()["image_ids"], saved["image_ids"])
+        self.assertEqual(saved["cover_image"], f"/api/assets/{new_ids[0]}/image")
+        body["image_ids"] = list(reversed(saved["image_ids"]))
+        reordered = await self.client.put(url, headers=headers, json=body)
+        self.assertEqual(reordered.status_code, 200, reordered.text)
+        self.assertEqual(reordered.json()["images"], list(reversed(saved["images"])))
+        body["image_ids"] = []
+        removed = await self.client.put(url, headers=headers, json=body)
+        self.assertEqual(removed.status_code, 200, removed.text)
+        self.assertEqual(removed.json()["images"], [])
+        async with self.engine.connect() as connection:
+            states = (
+                await connection.execute(
+                    select(Asset.status, Asset.listing_id).where(
+                        Asset.id.in_([UUID(value) for value in new_ids])
+                    )
+                )
+            ).all()
+        self.assertEqual(states, [("deleting", None), ("deleting", None)])
+
+    async def test_edit_rejects_foreign_images_and_invalid_region_without_changes(self):
+        _, headers = self.image_auth()
+        url = f"/listings/{self.fixtures[0].data.id}"
+        initial = (await self.client.get(url + "/edit", headers=headers)).json()
+        other = (await self.client.get(f"/listings/{self.fixtures[1].data.id}")).json()
+        async with self.engine.connect() as connection:
+            foreign_id = await connection.scalar(
+                select(ListingImage.id).where(
+                    ListingImage.listing_id == UUID(other["id"])
+                )
+            )
+        for extra in ({"region_id": str(uuid4())}, {"image_ids": [str(foreign_id)]}):
+            body = listing_input(
+                **(
+                    {
+                        "region_id": initial["region"]["id"],
+                        "image_ids": initial["image_ids"],
+                    }
+                    | extra
+                )
+            )
+            result = await self.client.put(url, headers=headers, json=body)
+            self.assertEqual(result.status_code, 422, result.text)
+            self.assertEqual(
+                (await self.client.get(url + "/edit", headers=headers)).json(), initial
+            )
+
+    async def test_edit_failure_rolls_back_fields_and_images(self):
+        _, headers = self.image_auth()
+        url = f"/listings/{self.fixtures[0].data.id}"
+        initial = (await self.client.get(url + "/edit", headers=headers)).json()
+
+        def fail(connection, cursor, statement, parameters, context, executemany):
+            if statement.startswith("INSERT INTO listing_logistics"):
+                raise OperationalError(statement, {}, Exception("simulated failure"))
+
+        event.listen(self.engine.sync_engine, "before_cursor_execute", fail)
+        try:
+            with self.assertLogs("app", level="ERROR"):
+                response = await self.client.put(
+                    url,
+                    headers=headers,
+                    json=listing_input(region_id=initial["region"]["id"], image_ids=[]),
+                )
+            self.assertEqual(response.status_code, 503)
+        finally:
+            event.remove(self.engine.sync_engine, "before_cursor_execute", fail)
+        self.assertEqual(
+            (await self.client.get(url + "/edit", headers=headers)).json(), initial
         )
 
     async def test_pagination_orders_dates_then_uuid_and_preserves_total(self):

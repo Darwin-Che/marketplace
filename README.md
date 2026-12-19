@@ -50,17 +50,28 @@ and delivery require a positive, finite `max_distance_km`.
 The server assigns the publisher, UUID, and timestamps and saves the listing and
 logistics in one transaction. Success returns `201` with the full `Listing`.
 Guests receive `401`, suspended accounts `403`, invalid fields or unknown regions
-`422`, and database failures `503`. Hidden listings are saved but excluded from
-public listing and detail endpoints. Set `LISTINGS_SOURCE=api` when browsing
-saved listings; mock reads still show only demo data.
+`422`, and database failures `503`. Private listings are excluded from public
+listing results and are readable only by their publisher. Set `LISTINGS_SOURCE=api`
+when browsing saved listings; mock reads still show only demo data.
 
-`/my-listings` shows the signed-in publisher's currently available listings using
+`/my-listings` shows the signed-in publisher's listings in every status using
 the standard listing cards. It reads `GET /api/listings/mine?limit=20&offset=0`,
 which returns the same `{items, total, limit, offset}` envelope as the public list,
 ordered newest first. The API derives the publisher from the session cookie or
-bearer token, requires sign-in, and disables response caching. Hidden, sold, and
-archived listings are excluded for now. This page always reads saved listings
-from the API, including when Discover uses mock data.
+bearer token, requires sign-in, and disables response caching. This page always
+reads saved listings from the API, including when Discover uses mock data.
+
+`/listings/{id}/edit` reuses the publish form with saved values, a status dropdown
+(Available, Hidden, Sold, Archive), and a Save button. `GET /api/listings/{id}/edit`
+loads the form for the owner; `PUT /api/listings/{id}` saves all editable fields
+atomically. Both require sign-in and return `404` for another publisher's item.
+Saving updates `updated_at` and preserves `created_at`, so it does not republish
+or move the listing to the top. The edit response includes ordered `image_ids`
+for existing listing images; the update accepts these IDs mixed with new ready
+upload IDs, in cover-first order. Removing an image detaches it from the listing.
+Private listing detail URLs return Not Found for visitors and other users, and
+redirect the publisher to the edit page. Available listings retain their public
+detail page. No database migration is required.
 
 The image flow is `POST /api/assets` → signed GCS `PUT` →
 `POST /api/assets/{id}/complete` → `POST /api/listings` with ordered `image_ids`.

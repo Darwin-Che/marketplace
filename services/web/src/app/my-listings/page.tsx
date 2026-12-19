@@ -124,7 +124,7 @@ export default function MyListingsPage({
         My listings
       </h1>
       <p className="mb-7 mt-2 text-muted-foreground">
-        Your published listings, newest first.
+        Your listings, newest first.
       </p>
       <Suspense
         fallback={

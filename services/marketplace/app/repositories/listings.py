@@ -17,7 +17,12 @@ from app.models.listing_image import ListingImage
 from app.models.listing_logistics import ListingLogistics
 from app.models.region import Region
 from app.models.user import User
-from app.schemas.listing import CreateListing, ListingsResponse
+from app.schemas.listing import (
+    CreateListing,
+    EditableListing,
+    ListingsResponse,
+    UpdateListing,
+)
 from app.schemas.listing import Listing as ListingResponse
 
 RELATIONSHIPS = (
@@ -191,8 +196,8 @@ async def find_available_listing(
 async def list_published_listings(
     session: AsyncSession, publisher_id: UUID, limit: int, offset: int
 ) -> ListingsResponse:
-    """Return the current publisher's available listings, newest first."""
-    filters = (Listing.publisher_id == publisher_id, Listing.status == "available")
+    """Return all of the current publisher's listings, newest first."""
+    filters = (Listing.publisher_id == publisher_id,)
     total = await session.scalar(
         select(func.count()).select_from(Listing).where(*filters)
     )
@@ -212,3 +217,112 @@ async def list_published_listings(
         limit=limit,
         offset=offset,
     )
+
+
+def editable_response(listing: Listing) -> EditableListing:
+    return EditableListing(
+        **listing_response(listing).model_dump(),
+        image_ids=[image.id for image in listing.images],
+    )
+
+
+async def find_owned_listing(
+    session: AsyncSession, listing_id: UUID, publisher_id: UUID
+) -> EditableListing | None:
+    listing = await session.scalar(
+        select(Listing)
+        .where(Listing.id == listing_id, Listing.publisher_id == publisher_id)
+        .options(*RELATIONSHIPS)
+    )
+    return editable_response(listing) if listing is not None else None
+
+
+class InvalidRegion(Exception):
+    """The selected region does not exist."""
+
+
+async def update_listing(
+    session: AsyncSession, listing_id: UUID, publisher_id: UUID, data: UpdateListing
+) -> EditableListing | None:
+    """Replace editable fields atomically without changing the publication date."""
+    listing = await session.scalar(
+        select(Listing)
+        .where(Listing.id == listing_id, Listing.publisher_id == publisher_id)
+        .options(*RELATIONSHIPS)
+        .with_for_update(of=Listing)
+    )
+    if listing is None:
+        return None
+    region = await session.get(Region, data.region_id)
+    if region is None:
+        raise InvalidRegion()
+
+    existing = {image.id: image for image in listing.images}
+    by_asset = {image.asset_id: image for image in listing.images if image.asset_id}
+    new_ids = set(data.image_ids) - existing.keys() - by_asset.keys()
+    assets = {}
+    if new_ids:
+        rows = (
+            await session.scalars(
+                select(Asset)
+                .where(Asset.id.in_(new_ids), Asset.owner_id == publisher_id)
+                .order_by(Asset.id)
+                .with_for_update()
+            )
+        ).all()
+        if len(rows) != len(new_ids) or any(
+            asset.status != "ready" or asset.expires_at <= datetime.now(timezone.utc)
+            for asset in rows
+        ):
+            raise InvalidAssets()
+        assets = {asset.id: asset for asset in rows}
+
+    images = []
+    for position, image_id in enumerate(data.image_ids):
+        old = existing.get(image_id) or by_asset.get(image_id)
+        if old is not None:
+            images.append(
+                ListingImage(
+                    id=old.id, asset_id=old.asset_id, url=old.url, position=position
+                )
+            )
+        else:
+            images.append(
+                ListingImage(
+                    asset_id=image_id, url=assets[image_id].url, position=position
+                )
+            )
+    # Reject aliases selecting the same image by both its row ID and upload ID.
+    image_keys = [image.asset_id or image.id for image in images]
+    if len(set(image_keys)) != len(image_keys):
+        raise InvalidAssets()
+    retained_assets = {image.asset_id for image in images if image.asset_id}
+    removed_assets = set(by_asset) - retained_assets
+    if removed_assets:
+        await session.execute(
+            update(Asset)
+            .where(Asset.id.in_(removed_assets))
+            .values(listing_id=None, status="deleting")
+        )
+    # Delete before inserting to avoid unique position/method conflicts on reorder.
+    listing.images.clear()
+    listing.logistics.clear()
+    await session.flush()
+    listing.images = images
+    listing.logistics = [
+        ListingLogistics(**option.model_dump()) for option in data.logistics
+    ]
+    listing.title = data.title
+    listing.description = data.description
+    listing.price = data.price
+    listing.quantity = data.quantity
+    listing.status = data.status
+    listing.region = region
+    listing.updated_at = datetime.now(timezone.utc)
+    for asset in assets.values():
+        asset.status = "attached"
+        asset.listing_id = listing.id
+    await session.flush()
+    response = editable_response(listing)
+    await session.commit()
+    return response

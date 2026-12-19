@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { BackToListings } from "@/components/navigation/back-to-listings";
 import { RelativeTime } from "@/components/marketplace/relative-time";
 import { createMockListingsClient } from "@/lib/listings/mock-client";
@@ -20,6 +20,7 @@ export default async function ListingPage({
   const { id } = await params;
   const listing = await getListing(id);
   if (!listing) notFound();
+  if (listing.status !== "available") redirect(`/listings/${id}/edit`);
 
   return (
     <>

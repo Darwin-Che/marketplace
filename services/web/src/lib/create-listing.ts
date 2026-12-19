@@ -27,17 +27,36 @@ export async function createListing(
     body: JSON.stringify(input),
   });
   if (response.ok) return parseCreatedListingResponse(await response.json());
+  throw await listingFailure(response, input);
+}
+
+export async function listingFailure(
+  response: Response,
+  input: Pick<CreateListingInput, "logistics">,
+  action: "create" | "save" = "create",
+) {
   if (response.status === 401)
-    throw new ListingRequestError("Please sign in before creating a listing.");
+    return new ListingRequestError(
+      action === "save"
+        ? "Please sign in before saving your listing."
+        : "Please sign in before creating a listing.",
+    );
   if (response.status === 403)
-    throw new ListingRequestError("Your account cannot create listings.");
+    return new ListingRequestError(`Your account cannot ${action} listings.`);
+  if (response.status === 404)
+    return new ListingRequestError(
+      "Listing not found or you no longer have access to it.",
+    );
   if (response.status === 409)
-    throw new ListingRequestError(
+    return new ListingRequestError(
       "This submission key was already used with different details. Edit the form or start a new listing.",
     );
 
   const fields: DraftErrors = {};
-  let message = "Your listing could not be created. Please try again.";
+  let message =
+    action === "save"
+      ? "Your listing could not be saved. Please try again."
+      : "Your listing could not be created. Please try again.";
   if (response.status === 422) {
     message = "Please check the highlighted fields.";
     const body = await response.json().catch(() => null);
@@ -66,7 +85,7 @@ export async function createListing(
     if (!Object.keys(fields).length)
       message = "Some listing details are invalid. Please review the form.";
   }
-  throw new ListingRequestError(message, fields);
+  return new ListingRequestError(message, fields);
 }
 
 /** Keep a failed submission's key for retries; edits or success start a new request. */

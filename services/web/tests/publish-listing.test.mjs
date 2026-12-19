@@ -22,7 +22,7 @@ function draft(overrides = {}) {
     },
     methods: ["pickup"],
     distances: { dropoff: "5", delivery: "25" },
-    hidden: false,
+    status: "available",
     ...overrides,
   };
 }
@@ -40,7 +40,17 @@ test("prepares a creation request without images or client-owned identity", () =
     status: "available",
     logistics: [{ method: "pickup", max_distance_km: null }],
   });
-  assert.equal(prepareListing(draft({ hidden: true })).data.status, "hidden");
+  assert.equal(
+    prepareListing(draft({ status: "hidden" })).data.status,
+    "hidden",
+  );
+});
+
+test("preserves the draft status when preparing create and edit requests", () => {
+  for (const status of ["available", "hidden", "sold", "archived"]) {
+    assert.equal(prepareListing(draft({ status })).data.status, status);
+  }
+  assert.ok(prepareListing(draft({ status: "invalid" })).errors.status);
 });
 
 test("publishes only ordered, ready asset IDs", () => {
