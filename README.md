@@ -54,6 +54,14 @@ Guests receive `401`, suspended accounts `403`, invalid fields or unknown region
 public listing and detail endpoints. Set `LISTINGS_SOURCE=api` when browsing
 saved listings; mock reads still show only demo data.
 
+`/my-listings` shows the signed-in publisher's currently available listings using
+the standard listing cards. It reads `GET /api/listings/mine?limit=20&offset=0`,
+which returns the same `{items, total, limit, offset}` envelope as the public list,
+ordered newest first. The API derives the publisher from the session cookie or
+bearer token, requires sign-in, and disables response caching. Hidden, sold, and
+archived listings are excluded for now. This page always reads saved listings
+from the API, including when Discover uses mock data.
+
 The image flow is `POST /api/assets` → signed GCS `PUT` →
 `POST /api/assets/{id}/complete` → `POST /api/listings` with ordered `image_ids`.
 Completion is blocking: it returns `200` with `{id, status: "ready", url}` after

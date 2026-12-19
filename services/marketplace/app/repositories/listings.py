@@ -186,3 +186,29 @@ async def find_available_listing(
         .options(*RELATIONSHIPS)
     )
     return listing_response(listing) if listing is not None else None
+
+
+async def list_published_listings(
+    session: AsyncSession, publisher_id: UUID, limit: int, offset: int
+) -> ListingsResponse:
+    """Return the current publisher's available listings, newest first."""
+    filters = (Listing.publisher_id == publisher_id, Listing.status == "available")
+    total = await session.scalar(
+        select(func.count()).select_from(Listing).where(*filters)
+    )
+    listings = (
+        await session.scalars(
+            select(Listing)
+            .where(*filters)
+            .options(*RELATIONSHIPS)
+            .order_by(Listing.created_at.desc(), Listing.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    return ListingsResponse(
+        items=[listing_response(listing) for listing in listings],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )

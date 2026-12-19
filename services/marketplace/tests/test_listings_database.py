@@ -514,6 +514,46 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             (await self.creation_request(key=key, price="45.25")).json(), saved.json()
         )
 
+    async def test_my_listings_are_scoped_to_owner_and_available_with_pagination(self):
+        publisher = self.fixtures[0].data.publisher_id
+        headers = {
+            "Authorization": "Bearer "
+            + issue_session_token(str(publisher), make_settings())
+        }
+        self.enterContext(
+            patch.dict(
+                api.app.dependency_overrides,
+                {get_auth_settings: lambda: make_settings()},
+            )
+        )
+        own = [
+            item.data for item in self.fixtures if item.data.publisher_id == publisher
+        ]
+        async with self.engine.begin() as connection:
+            await connection.execute(
+                update(Listing).where(Listing.id == own[0].id).values(status="hidden")
+            )
+        expected = sorted(
+            own[1:], key=lambda item: (item.created_at, item.id), reverse=True
+        )
+        first = await self.client.get("/listings/mine?limit=1", headers=headers)
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.json()["total"], len(expected))
+        self.assertEqual(
+            [item["id"] for item in first.json()["items"]],
+            [str(item.id) for item in expected[:1]],
+        )
+        rest = (
+            await self.client.get("/listings/mine?limit=100&offset=1", headers=headers)
+        ).json()
+        self.assertEqual(
+            [item["id"] for item in rest["items"]],
+            [str(item.id) for item in expected[1:]],
+        )
+        self.assertTrue(
+            all(item["publisher"]["id"] == str(publisher) for item in rest["items"])
+        )
+
     async def test_pagination_orders_dates_then_uuid_and_preserves_total(self):
         # Force a date tie so the database UUID tie-breaker is exercised.
         tied = [self.fixtures[0].data.id, self.fixtures[1].data.id]
