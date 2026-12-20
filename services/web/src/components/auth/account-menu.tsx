@@ -35,7 +35,9 @@ export function AccountMenu() {
         onClick={goToSignIn}
         className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-4"
       >
-        <LogIn size={18} aria-hidden="true" /> Sign in
+        <LogIn size={18} aria-hidden="true" />
+        {/* Small screens show the icon only, so the top bar does not overflow. */}
+        <span className="sr-only sm:not-sr-only">Sign in</span>
       </button>
     );
   }
@@ -51,7 +53,7 @@ export function AccountMenu() {
         <ChevronDown
           size={16}
           aria-hidden="true"
-          className="text-muted-foreground transition-transform group-open:rotate-180"
+          className="hidden text-muted-foreground transition-transform group-open:rotate-180 sm:block"
         />
       </summary>
       <div className="absolute right-0 z-40 mt-2 w-64 rounded-xl border border-border bg-background p-2 shadow-lg">

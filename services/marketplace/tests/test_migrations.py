@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0010_image_assets"
+HEAD = "0011_create_reports"
 
 
 def run_command(connection, operation, *args):

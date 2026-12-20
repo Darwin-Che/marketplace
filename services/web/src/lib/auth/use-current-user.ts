@@ -8,20 +8,27 @@ export type CurrentUserState =
   | { status: "guest" }
   | { status: "signed-in"; user: CurrentUser };
 
-/** Asks the backend who is signed in, once, after the page loads. */
+let currentUserRequest: Promise<CurrentUser | null> | null = null;
+
+/**
+ * One request per page load, shared by every component that asks. Signing in
+ * and out reload the page, so the answer cannot go stale in between.
+ */
+function loadCurrentUser(): Promise<CurrentUser | null> {
+  currentUserRequest ??= fetchCurrentUser().catch(() => null);
+  return currentUserRequest;
+}
+
+/** Asks the backend who is signed in, after the page loads. */
 export function useCurrentUser(): CurrentUserState {
   const [state, setState] = useState<CurrentUserState>({ status: "loading" });
 
   useEffect(() => {
     let active = true;
-    fetchCurrentUser()
-      .then((user) => {
-        if (!active) return;
-        setState(user ? { status: "signed-in", user } : { status: "guest" });
-      })
-      .catch(() => {
-        if (active) setState({ status: "guest" });
-      });
+    void loadCurrentUser().then((user) => {
+      if (!active) return;
+      setState(user ? { status: "signed-in", user } : { status: "guest" });
+    });
     return () => {
       active = false;
     };
