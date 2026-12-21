@@ -1,6 +1,7 @@
 """SQLAlchemy storage models and metadata registration."""
 
 from app.models.asset import Asset
+from app.models.chat import Conversation, ConversationParticipant, Message
 from app.models.listing import Listing
 from app.models.listing_creation import ListingCreation
 from app.models.listing_image import ListingImage
@@ -12,10 +13,13 @@ from app.models.user import User
 
 __all__ = [
     "Asset",
+    "Conversation",
+    "ConversationParticipant",
     "Listing",
     "ListingCreation",
     "ListingImage",
     "ListingLogistics",
+    "Message",
     "Region",
     "Report",
     "SeedCredential",
