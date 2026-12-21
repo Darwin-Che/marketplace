@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0011_create_reports"
+HEAD = "0012_create_chatroom"
 
 
 def run_command(connection, operation, *args):
@@ -76,6 +76,13 @@ class MigrationSQLTests(unittest.TestCase):
         )
         for column in ("id", "publisher_id", "region_id"):
             self.assertIn(f"ALTER COLUMN {column} TYPE UUID USING {column}::uuid", sql)
+        for table in ("conversations", "conversation_participants", "messages"):
+            self.assertIn(f"CREATE TABLE {table}", sql)
+        self.assertIn("UNIQUE (user_low_id, user_high_id)", sql)
+        self.assertIn("CHECK (user_low_id < user_high_id)", sql)
+        self.assertIn("PRIMARY KEY (conversation_id, user_id)", sql)
+        self.assertIn("UNIQUE (conversation_id, seq)", sql)
+        self.assertIn("UNIQUE (conversation_id, sender_id, client_idem_id)", sql)
         self.assertIn(HEAD, sql)
 
 
