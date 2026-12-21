@@ -6,6 +6,7 @@ from app.models.listing import Listing
 from app.models.listing_creation import ListingCreation
 from app.models.listing_image import ListingImage
 from app.models.listing_logistics import ListingLogistics
+from app.models.proposal import Proposal
 from app.models.region import Region
 from app.models.report import Report
 from app.models.seed_credential import SeedCredential
@@ -20,6 +21,7 @@ __all__ = [
     "ListingImage",
     "ListingLogistics",
     "Message",
+    "Proposal",
     "Region",
     "Report",
     "SeedCredential",

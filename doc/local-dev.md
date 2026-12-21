@@ -735,6 +735,11 @@ Revision `0011_create_reports` adds listing reports with reporter and listing
 foreign keys, one report per user per listing, and reason and status checks.
 It inserts no data.
 
+Revision `0013_create_proposals` adds buyers' proposals on listings, with
+listing and buyer foreign keys and checks on quantity, total price, logistics
+method, and status. A listing or user that has proposals cannot be deleted.
+It inserts no data.
+
 With the local database running, rebuild the backend to include migration
 files and apply pending migrations:
 
@@ -759,6 +764,7 @@ docker compose -f compose.yaml -f compose.local.yaml \
 For a future model change, use `alembic revision --autogenerate -m 'description'`
 inside the backend container and review the generated migration before applying
 it. The local source mount makes the generated file available on the host.
+Downgrading `0013` drops proposals and their data, preserving users and listings.
 Downgrading `0011` drops reports and their data, preserving users and listings.
 Downgrading `0007` drops the sign-in columns and their data, preserving users.
 Downgrading `0006` removes the region uniqueness constraint, preserving regions.
