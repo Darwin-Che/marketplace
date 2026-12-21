@@ -151,7 +151,8 @@ class ProposalsMigrationDatabaseTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 PROPOSALS,
             )
-            # The models and the migrated tables agree.
+            # Compare metadata only at the latest migration, including later tables.
+            await connection.run_sync(run_command, command.upgrade, "head")
             await connection.run_sync(run_command, command.check)
 
     async def test_proposal_defaults_constraints_and_downgrade(self):

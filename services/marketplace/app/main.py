@@ -8,6 +8,7 @@ from app.api.routes.assets import router as assets_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.health import router as health_router
 from app.api.routes.listings import router as listings_router
+from app.api.routes.proposals import router as proposals_router
 from app.api.routes.regions import router as regions_router
 from app.api.routes.reports import router as reports_router
 from app.api.routes.users import router as users_router
@@ -40,3 +41,4 @@ app.include_router(assets_router)
 app.include_router(listings_router)
 app.include_router(regions_router)
 app.include_router(reports_router)
+app.include_router(proposals_router)

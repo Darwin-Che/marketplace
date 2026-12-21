@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0013_create_proposals"
+HEAD = "0014_proposal_creations"
 
 
 def run_command(connection, operation, *args):
