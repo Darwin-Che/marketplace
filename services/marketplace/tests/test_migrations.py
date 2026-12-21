@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0012_create_chatroom"
+HEAD = "0013_create_proposals"
 
 
 def run_command(connection, operation, *args):
@@ -83,6 +83,7 @@ class MigrationSQLTests(unittest.TestCase):
         self.assertIn("PRIMARY KEY (conversation_id, user_id)", sql)
         self.assertIn("UNIQUE (conversation_id, seq)", sql)
         self.assertIn("UNIQUE (conversation_id, sender_id, client_idem_id)", sql)
+        self.assertIn("CREATE TABLE proposals", sql)
         self.assertIn(HEAD, sql)
 
 
