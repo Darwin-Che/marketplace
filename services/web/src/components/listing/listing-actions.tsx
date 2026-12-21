@@ -58,6 +58,15 @@ export function ListingActions({
 
   return (
     <div className="mt-6">
+      <Link
+        href={`/proposals/new?listing=${encodeURIComponent(listingId)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mb-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        Make a proposal
+        <span className="sr-only"> (opens in a new tab)</span>
+      </Link>
       <button
         type="button"
         disabled
