@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0014_proposal_creations"
+HEAD = "0015_merge_chat_proposals"
 
 
 def run_command(connection, operation, *args):
@@ -84,6 +84,8 @@ class MigrationSQLTests(unittest.TestCase):
         self.assertIn("UNIQUE (conversation_id, seq)", sql)
         self.assertIn("UNIQUE (conversation_id, sender_id, client_idem_id)", sql)
         self.assertIn("CREATE TABLE proposals", sql)
+        self.assertIn("ADD COLUMN listing_context JSONB", sql)
+        self.assertIn("CREATE TABLE proposal_creations", sql)
         self.assertIn(HEAD, sql)
 
 
@@ -122,6 +124,39 @@ class MigrationDatabaseTests(unittest.IsolatedAsyncioTestCase):
     async def drop_schema(self):
         async with self.admin.begin() as connection:
             await connection.execute(DropSchema(self.schema, cascade=True))
+
+    async def test_merge_upgrades_either_deployed_branch(self):
+        for branch in ("0014_conversation_listing", "0014_proposal_creations"):
+            with self.subTest(branch=branch):
+                async with self.engine.connect() as connection:
+                    await connection.run_sync(run_command, command.upgrade, branch)
+                    await connection.run_sync(run_command, command.upgrade, "head")
+                    revisions = (
+                        (
+                            await connection.execute(
+                                text("SELECT version_num FROM alembic_version")
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    self.assertEqual(revisions, [HEAD])
+                    self.assertIsNotNone(
+                        await connection.scalar(
+                            text("SELECT to_regclass('proposal_creations')")
+                        )
+                    )
+                    self.assertEqual(
+                        await connection.scalar(
+                            text(
+                                "SELECT count(*) FROM information_schema.columns WHERE table_schema = :schema AND table_name = 'conversations' AND column_name = 'listing_context'"
+                            ),
+                            {"schema": self.schema},
+                        ),
+                        1,
+                    )
+                    await connection.rollback()
+                    await connection.run_sync(run_command, command.downgrade, "base")
 
     async def test_idempotency_migration_downgrade_preserves_existing_tables(self):
         async with self.engine.connect() as connection:

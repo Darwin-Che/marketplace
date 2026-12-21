@@ -3,8 +3,13 @@
 import { Flag, MessageCircle, Package, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { SellerChat } from "@/components/listing/seller-chat";
 import { ReportDialog } from "@/components/listing/report-dialog";
 import { goToSignIn, useCurrentUser } from "@/lib/auth/use-current-user";
+import {
+  ConversationRequestError,
+  startConversation,
+} from "@/lib/conversations-client";
 
 /**
  * What the viewer can do with this listing. The seller sees a link to manage
@@ -14,13 +19,23 @@ export function ListingActions({
   listingId,
   listingTitle,
   sellerId,
+  sellerName,
+  listingImage,
+  listingPrice,
 }: {
   listingId: string;
   listingTitle: string;
   sellerId: string;
+  sellerName: string;
+  listingImage: string;
+  listingPrice: number;
 }) {
   const state = useCurrentUser();
   const [reportOpen, setReportOpen] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatError, setChatError] = useState("");
 
   if (state.status === "loading") {
     return <div aria-hidden="true" className="mt-6 h-11" />;
@@ -56,6 +71,34 @@ export function ListingActions({
     }
   }
 
+  async function openChat() {
+    if (state.status !== "signed-in") {
+      goToSignIn();
+      return;
+    }
+    if (chatBusy) return;
+    setChatBusy(true);
+    setChatError("");
+
+    try {
+      const conversation = await startConversation(listingId);
+      setConversationId(conversation.id);
+      setChatOpen(true);
+    } catch (error) {
+      if (error instanceof ConversationRequestError && error.status === 401) {
+        goToSignIn();
+        return;
+      }
+      setChatError(
+        error instanceof ConversationRequestError
+          ? error.message
+          : "Could not start a conversation. Please try again.",
+      );
+    } finally {
+      setChatBusy(false);
+    }
+  }
+
   return (
     <div className="mt-6">
       <Link
@@ -69,15 +112,30 @@ export function ListingActions({
       </Link>
       <button
         type="button"
-        disabled
-        aria-describedby="chat-coming-soon"
+        disabled={chatBusy}
+        onClick={openChat}
         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60"
       >
-        <MessageCircle size={18} aria-hidden="true" /> Chat with seller
+        <MessageCircle size={18} aria-hidden="true" />
+        {chatBusy ? "Starting conversation…" : "Chat with seller"}
       </button>
-      <p id="chat-coming-soon" className="mt-2 text-xs text-muted-foreground">
-        Chat is coming soon.
-      </p>
+      {conversationId && state.status === "signed-in" && (
+        <SellerChat
+          conversationId={conversationId}
+          userId={state.user.id}
+          sellerName={sellerName}
+          listingTitle={listingTitle}
+          listingImage={listingImage}
+          listingPrice={listingPrice}
+          open={chatOpen}
+          onOpenChange={setChatOpen}
+        />
+      )}
+      {chatError && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {chatError}
+        </p>
+      )}
       <button
         type="button"
         onClick={openReport}
