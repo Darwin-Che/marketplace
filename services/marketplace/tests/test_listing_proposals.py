@@ -1,4 +1,4 @@
-"""GET /proposals?listing={id}: who sees which proposals, and in what order."""
+"""Proposal lists: who sees which proposals, and in what order."""
 
 import os
 import unittest
@@ -19,6 +19,7 @@ from app.api.auth import get_auth_settings
 from app.auth_tokens import issue_session_token
 from app.db.session import create_database_engine, database_url
 from app.models.listing import Listing
+from app.models.listing_image import ListingImage
 from app.models.proposal import Proposal
 from app.models.region import Region
 from app.models.user import User
@@ -58,7 +59,7 @@ class ListingProposalsTests(unittest.IsolatedAsyncioTestCase):
                 connection, "buyer", name="Bea Buyer", email="bea@example.com"
             )
             self.other = await self.add_user(connection, "other")
-            region = await connection.scalar(
+            self.region = await connection.scalar(
                 insert(Region)
                 .values(city="Boston", state_code="MA")
                 .returning(Region.id)
@@ -69,7 +70,7 @@ class ListingProposalsTests(unittest.IsolatedAsyncioTestCase):
                     .values(
                         title=title,
                         publisher_id=self.seller,
-                        region_id=region,
+                        region_id=self.region,
                         quantity=3,
                     )
                     .returning(Listing.id)
@@ -86,7 +87,7 @@ class ListingProposalsTests(unittest.IsolatedAsyncioTestCase):
             self.pending = await self.add_proposal(
                 connection, self.buyer, created=20, updated=20, comment="Hello"
             )
-            await self.add_proposal(
+            self.second = await self.add_proposal(
                 connection,
                 self.buyer,
                 created=40,
@@ -215,3 +216,117 @@ class ListingProposalsTests(unittest.IsolatedAsyncioTestCase):
                 update(User).where(User.id == self.buyer).values(status="banned")
             )
         self.assertEqual((await self.get(self.buyer)).status_code, 403)
+
+    async def groups(self, side, user, **params) -> list[tuple[str, list[str]]]:
+        response = await self.get_groups(side, user, **params)
+        self.assertEqual(response.status_code, 200, response.text)
+        return [
+            (group["listing"]["id"], [item["id"] for item in group["proposals"]])
+            for group in response.json()["items"]
+        ]
+
+    async def get_groups(self, side, user=None, **params):
+        headers = {}
+        if user:
+            token = issue_session_token(str(user), self.settings)
+            headers["Authorization"] = f"Bearer {token}"
+        return await self.client.get(
+            f"/proposals/{side}", params=params, headers=headers
+        )
+
+    async def test_groups_put_the_latest_change_first(self):
+        chair, lamp = str(self.listing), str(self.second_listing)
+        self.assertEqual(
+            await self.groups("seller", self.seller),
+            [
+                (lamp, [self.second]),
+                (chair, [self.withdrawn, self.pending, self.others]),
+            ],
+        )
+        self.assertEqual(
+            await self.groups("buyer", self.buyer),
+            [(lamp, [self.second]), (chair, [self.withdrawn, self.pending])],
+        )
+        # A new change on the chair moves its whole group to the top.
+        async with self.engine.begin() as connection:
+            await connection.execute(
+                update(Proposal)
+                .where(Proposal.id == UUID(self.others))
+                .values(status="rejected", updated_at=START + timedelta(hours=1))
+            )
+        self.assertEqual(
+            await self.groups("seller", self.seller),
+            [
+                (chair, [self.others, self.withdrawn, self.pending]),
+                (lamp, [self.second]),
+            ],
+        )
+        # The buyer cannot notice a change to somebody else's proposal.
+        self.assertEqual((await self.groups("buyer", self.buyer))[0][0], lamp)
+
+    async def test_buying_and_selling_are_separate_for_one_user(self):
+        async with self.engine.begin() as connection:
+            desk = await connection.scalar(
+                insert(Listing)
+                .values(title="Desk", publisher_id=self.buyer, region_id=self.region)
+                .returning(Listing.id)
+            )
+            offer = await self.add_proposal(
+                connection, self.seller, created=50, updated=50, listing_id=desk
+            )
+        expected = [(str(desk), [offer])]
+        self.assertEqual(await self.groups("seller", self.buyer), expected)
+        self.assertEqual(await self.groups("buyer", self.seller), expected)
+        self.assertEqual(len(await self.groups("buyer", self.buyer)), 2)
+        self.assertEqual(await self.groups("seller", self.other), [])
+
+    async def test_group_pages_count_listings_and_keep_groups_whole(self):
+        page = (await self.get_groups("seller", self.seller, limit=1, offset=1)).json()
+        self.assertEqual((page["total"], page["limit"], page["offset"]), (2, 1, 1))
+        self.assertEqual(len(page["items"]), 1)
+        self.assertEqual(len(page["items"][0]["proposals"]), 3)
+        page = (await self.get_groups("seller", self.seller, offset=2)).json()
+        self.assertEqual((page["items"], page["total"]), ([], 2))
+
+    async def test_group_shows_a_listing_that_left_the_market(self):
+        async with self.engine.begin() as connection:
+            await connection.execute(
+                update(Listing)
+                .where(Listing.id == self.second_listing)
+                .values(status="sold", description="Private now")
+            )
+            await connection.execute(
+                insert(ListingImage),
+                [
+                    {
+                        "listing_id": self.second_listing,
+                        "url": url,
+                        "position": position,
+                    }
+                    for position, url in ((1, "https://x/b"), (0, "https://x/a"))
+                ],
+            )
+        response = await self.get_groups("buyer", self.buyer)
+        self.assertEqual(response.headers["cache-control"], "private, no-store")
+        lamp, chair = response.json()["items"]
+        self.assertEqual(
+            lamp["listing"],
+            {
+                "id": str(self.second_listing),
+                "title": "Lamp",
+                "cover_image": "https://x/a",
+                "status": "sold",
+                "publisher": {"id": str(self.seller), "name": "seller"},
+            },
+        )
+        self.assertEqual(chair["listing"]["cover_image"], "")
+        self.assertEqual(lamp["proposals"][0]["buyer"]["name"], "Bea Buyer")
+        self.assertNotIn("email", lamp["proposals"][0]["buyer"])
+
+    async def test_groups_require_sign_in_and_valid_pages(self):
+        for side in ("buyer", "seller"):
+            with self.subTest(side=side):
+                self.assertEqual((await self.get_groups(side)).status_code, 401)
+                for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
+                    response = await self.get_groups(side, self.buyer, **params)
+                    self.assertEqual(response.status_code, 422)

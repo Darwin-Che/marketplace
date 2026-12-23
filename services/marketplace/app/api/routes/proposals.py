@@ -13,11 +13,14 @@ from app.repositories.proposals import (
     ProposalNotFound,
     UnsupportedLogistics,
     create_proposal,
+    list_buyer_proposals,
     list_listing_proposals,
+    list_seller_proposals,
     withdraw_proposal,
 )
 from app.schemas.proposal import (
     CreateProposal,
+    ProposalGroupsResponse,
     ProposalResponse,
     ProposalsResponse,
 )
@@ -56,6 +59,34 @@ async def get_listing_proposals(
     """The seller sees every proposal on the listing; a buyer sees only their own."""
     response.headers["Cache-Control"] = "private, no-store"
     return await list_listing_proposals(session, listing, user.id, limit, offset)
+
+
+# Keep /buyer and /seller above any GET /{proposal_id} route, which would
+# otherwise read these words as proposal IDs.
+@router.get("/buyer", response_model=ProposalGroupsResponse)
+async def get_buyer_proposals(
+    user: CurrentUser,
+    session: Session,
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ProposalGroupsResponse:
+    """The signed-in user's own proposals; limit and offset count listings."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await list_buyer_proposals(session, user.id, limit, offset)
+
+
+@router.get("/seller", response_model=ProposalGroupsResponse)
+async def get_seller_proposals(
+    user: CurrentUser,
+    session: Session,
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ProposalGroupsResponse:
+    """Proposals on the signed-in user's listings; limit and offset count listings."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await list_seller_proposals(session, user.id, limit, offset)
 
 
 @router.post("", response_model=ProposalResponse, status_code=201)

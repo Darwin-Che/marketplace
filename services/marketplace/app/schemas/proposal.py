@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from app.schemas.listing import Publisher
 from app.schemas.user import PublicProfile
 
 
@@ -34,6 +35,33 @@ class ProposalWithBuyer(ProposalResponse):
 
 class ProposalsResponse(BaseModel):
     items: list[ProposalWithBuyer]
+    total: int
+    limit: int
+    offset: int
+
+
+class ProposalListing(BaseModel):
+    """What a proposal list shows about the listing.
+
+    A buyer keeps seeing this after the listing is hidden, sold, or archived, so
+    it leaves out the details that only the seller may still read.
+    """
+
+    id: UUID
+    title: str
+    cover_image: str
+    status: Literal["available", "hidden", "sold", "archived"]
+    publisher: Publisher
+
+
+class ProposalGroup(BaseModel):
+    listing: ProposalListing
+    proposals: list[ProposalWithBuyer]
+
+
+class ProposalGroupsResponse(BaseModel):
+    items: list[ProposalGroup]
+    # Pagination counts listings, not proposals, so a group is never split.
     total: int
     limit: int
     offset: int

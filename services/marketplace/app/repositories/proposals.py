@@ -3,12 +3,14 @@
 Actions lock the listing before locking any proposal.
 """
 
+from collections import defaultdict
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.models.listing import Listing
 from app.models.listing_logistics import ListingLogistics
@@ -18,6 +20,9 @@ from app.models.user import User
 from app.repositories.users import public_profile
 from app.schemas.proposal import (
     CreateProposal,
+    ProposalGroup,
+    ProposalGroupsResponse,
+    ProposalListing,
     ProposalResponse,
     ProposalsResponse,
     ProposalWithBuyer,
@@ -42,6 +47,12 @@ class UnsupportedLogistics(Exception):
 
 def proposal_response(proposal: Proposal) -> ProposalResponse:
     return ProposalResponse.model_validate(proposal, from_attributes=True)
+
+
+def proposal_with_buyer(proposal: Proposal, buyer: User) -> ProposalWithBuyer:
+    return ProposalWithBuyer(
+        **proposal_response(proposal).model_dump(), buyer=public_profile(buyer)
+    )
 
 
 async def create_proposal(
@@ -173,13 +184,89 @@ async def list_listing_proposals(
         .offset(offset)
     )
     return ProposalsResponse(
+        items=[proposal_with_buyer(proposal, buyer) for proposal, buyer in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+async def list_buyer_proposals(
+    session: AsyncSession, buyer_id: UUID, limit: int, offset: int
+) -> ProposalGroupsResponse:
+    """Every proposal this user made, grouped by listing."""
+    return await list_proposal_groups(
+        session, Proposal.buyer_id == buyer_id, limit, offset
+    )
+
+
+async def list_seller_proposals(
+    session: AsyncSession, seller_id: UUID, limit: int, offset: int
+) -> ProposalGroupsResponse:
+    """Every proposal on this user's listings, grouped by listing."""
+    return await list_proposal_groups(
+        session, Listing.publisher_id == seller_id, limit, offset
+    )
+
+
+async def list_proposal_groups(
+    session: AsyncSession, visible: ColumnElement[bool], limit: int, offset: int
+) -> ProposalGroupsResponse:
+    """Group the visible proposals by listing, latest change first in both levels."""
+    total = await session.scalar(
+        select(func.count(Proposal.listing_id.distinct()))
+        .join(Listing, Listing.id == Proposal.listing_id)
+        .where(visible)
+    )
+    # Choose the page of listings first, then load only their proposals.
+    listing_ids = (
+        await session.scalars(
+            select(Proposal.listing_id)
+            .join(Listing, Listing.id == Proposal.listing_id)
+            .where(visible)
+            .group_by(Proposal.listing_id)
+            .order_by(func.max(Proposal.updated_at).desc(), Proposal.listing_id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    listings = {
+        listing.id: listing
+        for listing in await session.scalars(
+            select(Listing)
+            .where(Listing.id.in_(listing_ids))
+            .options(joinedload(Listing.publisher), selectinload(Listing.images))
+        )
+    }
+    rows = await session.execute(
+        select(Proposal, User)
+        .join(Listing, Listing.id == Proposal.listing_id)
+        .join(User, User.id == Proposal.buyer_id)
+        .where(visible, Proposal.listing_id.in_(listing_ids))
+        .order_by(Proposal.updated_at.desc(), Proposal.id.desc())
+    )
+    proposals = defaultdict(list)
+    for proposal, buyer in rows:
+        proposals[proposal.listing_id].append(proposal_with_buyer(proposal, buyer))
+    return ProposalGroupsResponse(
         items=[
-            ProposalWithBuyer(
-                **proposal_response(proposal).model_dump(), buyer=public_profile(buyer)
+            ProposalGroup(
+                listing=proposal_listing(listings[listing_id]),
+                proposals=proposals[listing_id],
             )
-            for proposal, buyer in rows
+            for listing_id in listing_ids
         ],
         total=total,
         limit=limit,
         offset=offset,
+    )
+
+
+def proposal_listing(listing: Listing) -> ProposalListing:
+    return ProposalListing(
+        id=listing.id,
+        title=listing.title,
+        cover_image=listing.cover_image or "",
+        status=listing.status,
+        publisher={"id": str(listing.publisher.id), "name": listing.publisher.username},
     )
