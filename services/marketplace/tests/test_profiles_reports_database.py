@@ -1,3 +1,4 @@
+import asyncio
 import os
 import unittest
 from pathlib import Path
@@ -8,16 +9,19 @@ from alembic import command
 from alembic.config import Config
 from httpx2 import ASGITransport, AsyncClient
 from sqlalchemy import func, insert, select, update
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app import main as api
 from app.api.auth import get_auth_settings
 from app.db.session import create_database_engine, database_url
+from app.models.chat import Conversation, ConversationParticipant
 from app.models.listing import Listing
 from app.models.region import Region
 from app.models.report import Report
+from app.models.seed_credential import SeedCredential
 from app.models.user import User
+from app.repositories.conversations import create_conversation
 from fakes import make_settings
 from seeds.listings import read_listings, seed_listings
 from seeds.users import read_users, seed_users
@@ -95,6 +99,255 @@ class ProfilesAndReportsDatabaseTests(unittest.IsolatedAsyncioTestCase):
     async def report_count(self) -> int:
         async with self.engine.connect() as connection:
             return await connection.scalar(select(func.count(Report.id)))
+
+    async def test_chat_center_privacy_sorting_and_read_marks(self):
+        self.assertEqual((await self.client.get("/conversations")).status_code, 401)
+        buyer = await self.sign_in()
+        self.assertEqual((await self.client.get("/conversations")).json(), [])
+        listing = self.fixtures[0].data
+        other = next(
+            item.data
+            for item in self.fixtures
+            if item.data.publisher_id != listing.publisher_id
+        )
+
+        async def start(item):
+            return (
+                await self.client.post(
+                    "/conversations", json={"listing_id": str(item.id)}
+                )
+            ).json()["id"]
+
+        first, second = await start(listing), await start(other)
+        empty = (await self.client.get("/conversations")).json()
+        self.assertEqual([item["id"] for item in empty], [second, first])
+        self.assertIsNone(empty[0]["latest_message"])
+        self.assertEqual(empty[0]["listing"]["id"], str(other.id))
+        self.assertEqual(empty[0]["listing"]["title"], other.title)
+        self.assertFalse(empty[0]["has_unread"])
+        payload = {"body": "Hello seller", "client_idem_id": str(uuid4())}
+        message = (
+            await self.client.post(f"/conversations/{first}/send", json=payload)
+        ).json()
+        rows = (await self.client.get("/conversations")).json()
+        self.assertEqual([item["id"] for item in rows], [first, second])
+        self.assertEqual(rows[0]["latest_message"], message)
+        self.assertEqual(rows[0]["last_activity_at"], message["sent_at"])
+        self.assertFalse(rows[0]["has_unread"])
+        self.assertEqual(rows[0]["other_user"]["id"], str(listing.publisher_id))
+        self.assertNotIn("email", rows[0]["other_user"])
+        self.assertEqual(rows[0]["read_mark_seq"], 0)
+
+        # Log in as the seeded seller using the existing local test login.
+        async with self.engine.connect() as connection:
+            username, passcode = (
+                await connection.execute(
+                    select(User.username, SeedCredential.passcode)
+                    .join(SeedCredential)
+                    .where(User.id == listing.publisher_id)
+                )
+            ).one()
+        api.app.dependency_overrides[get_auth_settings] = lambda: make_settings(
+            dev_login_enabled=True, seed_login_enabled=True
+        )
+        self.client.cookies.clear()
+        self.assertEqual(
+            (
+                await self.client.post(
+                    "/auth/seed-login",
+                    json={"username": username, "passcode": passcode},
+                )
+            ).status_code,
+            200,
+        )
+        seller_rows = (await self.client.get("/conversations")).json()
+        self.assertEqual(len(seller_rows), 1)
+        self.assertEqual(seller_rows[0]["other_user"]["id"], buyer)
+        self.assertTrue(seller_rows[0]["has_unread"])
+        self.assertEqual(seller_rows[0]["listing"]["id"], str(listing.id))
+        read_path = f"/conversations/{first}/read"
+        self.assertEqual(
+            (await self.client.post(read_path, json={"seq": 1})).status_code, 204
+        )
+        await self.client.post(read_path, json={"seq": 0})
+        row = (await self.client.get("/conversations")).json()[0]
+        self.assertEqual(row["read_mark_seq"], 1)
+        self.assertFalse(row["has_unread"])
+        self.assertEqual(
+            (await self.client.post(read_path, json={"seq": 999})).status_code, 422
+        )
+        reply = await self.client.post(
+            f"/conversations/{first}/send",
+            json={"body": "Yes, available", "client_idem_id": str(uuid4())},
+        )
+        self.assertEqual(reply.status_code, 201)
+        self.client.cookies.clear()
+        await self.sign_in()
+        self.assertTrue(
+            (await self.client.get("/conversations")).json()[0]["has_unread"]
+        )
+        self.client.cookies.clear()
+        await self.sign_in("outsider@example.com")
+        self.assertEqual((await self.client.get("/conversations")).json(), [])
+        self.assertEqual(
+            (await self.client.post(read_path, json={"seq": 1})).status_code, 404
+        )
+
+    async def test_messages_are_private_ordered_and_retry_safe(self):
+        listing = self.fixtures[0].data
+        buyer = await self.sign_in()
+        conversation = (
+            await self.client.post(
+                "/conversations", json={"listing_id": str(listing.id)}
+            )
+        ).json()["id"]
+        path = f"/conversations/{conversation}/messages"
+        send_path = f"/conversations/{conversation}/send"
+        body = {"body": " Is this available? ", "client_idem_id": str(uuid4())}
+        first = await self.client.post(send_path, json=body)
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(first.json()["body"], "Is this available?")
+        self.assertEqual(first.json()["sender_id"], buyer)
+        self.assertEqual(
+            set(first.json()),
+            {
+                "id",
+                "conversation_id",
+                "seq",
+                "sender_id",
+                "body",
+                "sent_at",
+                "client_idem_id",
+            },
+        )
+        self.assertEqual(first.json()["conversation_id"], conversation)
+        self.assertEqual(first.json()["client_idem_id"], body["client_idem_id"])
+        again = await self.client.post(send_path, json=body)
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(again.json()["id"], first.json()["id"])
+        self.assertEqual(
+            (
+                await self.client.post(send_path, json=body | {"body": "Changed"})
+            ).status_code,
+            409,
+        )
+        self.assertEqual(
+            (await self.client.post(send_path, json=body | {"body": "  "})).status_code,
+            422,
+        )
+        second = await self.client.post(
+            send_path,
+            json={"body": "When can I pick it up?", "client_idem_id": str(uuid4())},
+        )
+        self.assertEqual(second.json()["seq"], 2)
+        self.assertEqual(len((await self.client.get(path)).json()), 2)
+        self.assertEqual(
+            [m["seq"] for m in (await self.client.get(path + "?limit=1")).json()], [2]
+        )
+        self.assertEqual(
+            [
+                m["seq"]
+                for m in (await self.client.get(path + "?before_seq=2&limit=1")).json()
+            ],
+            [1],
+        )
+        self.assertEqual(
+            [
+                m["seq"]
+                for m in (await self.client.get(path + "?after_seq=0&limit=1")).json()
+            ],
+            [1],
+        )
+        self.assertEqual((await self.client.get(path + "?before_seq=1")).json(), [])
+        self.assertEqual((await self.client.get(path + "?after_seq=2")).json(), [])
+        for query in (
+            "limit=0",
+            "limit=101",
+            "before_seq=0",
+            "after_seq=-1",
+            "before_seq=3&after_seq=0",
+        ):
+            self.assertEqual(
+                (await self.client.get(path + "?" + query)).status_code, 422
+            )
+
+        self.assertEqual(len((await self.client.get(path + "?after_seq=1")).json()), 1)
+        self.client.cookies.clear()
+        self.assertEqual((await self.client.get(path)).status_code, 401)
+        await self.sign_in("outsider@example.com")
+        self.assertEqual((await self.client.get(path)).status_code, 404)
+        self.assertEqual(
+            (await self.client.post(send_path, json=body)).status_code, 404
+        )
+
+    async def test_conversation_creation_reuse_and_concurrency(self):
+        listing = self.fixtures[0].data
+        buyer = UUID(await self.sign_in())
+        body = {"listing_id": str(listing.id)}
+        first = await self.client.post("/conversations", json=body)
+        self.assertEqual(first.status_code, 201)
+        second = await self.client.post("/conversations", json=body)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(first.json()["id"], second.json()["id"])
+        other = next(
+            item.data
+            for item in self.fixtures
+            if item.data.publisher_id == listing.publisher_id
+            and item.data.id != listing.id
+        )
+        reused = await self.client.post(
+            "/conversations", json={"listing_id": str(other.id)}
+        )
+        self.assertEqual(reused.json()["id"], first.json()["id"])
+        card = (await self.client.get("/conversations")).json()[0]["listing"]
+        self.assertEqual(card["id"], str(other.id))
+        self.assertEqual(card["title"], other.title)
+
+        # Race independent transactions for a new pair, including reverse order.
+        seller = next(
+            item.data.publisher_id
+            for item in self.fixtures
+            if item.data.publisher_id != listing.publisher_id
+        )
+        sessions = async_sessionmaker(self.engine)
+
+        async def create(left, right):
+            async with sessions() as session:
+                return await create_conversation(session, left, right)
+
+        results = await asyncio.gather(
+            create(buyer, seller), create(seller, buyer), create(buyer, seller)
+        )
+        self.assertEqual(len({result[0] for result in results}), 1)
+        self.assertEqual(sum(result[1] for result in results), 1)
+        async with self.engine.connect() as connection:
+            self.assertEqual(
+                await connection.scalar(select(func.count(Conversation.id))), 2
+            )
+            participants = (
+                (
+                    await connection.execute(
+                        select(ConversationParticipant.user_id).where(
+                            ConversationParticipant.conversation_id
+                            == UUID(first.json()["id"])
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            self.assertEqual(set(participants), {buyer, listing.publisher_id})
+
+        for status in ("hidden", "sold", "archived"):
+            async with self.engine.begin() as connection:
+                await connection.execute(
+                    update(Listing)
+                    .where(Listing.id == listing.id)
+                    .values(status=status)
+                )
+            self.assertEqual(
+                (await self.client.post("/conversations", json=body)).status_code, 404
+            )
 
     async def test_seeded_publisher_profile_and_listings(self):
         listing = self.fixtures[0].data
@@ -194,6 +447,10 @@ class ProfilesAndReportsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             "/reports", json={"listing_id": str(listing.id), "reason": "scam"}
         )
         self.assertEqual(report.status_code, 404)
+        conversation = await self.client.post(
+            "/conversations", json={"listing_id": str(listing.id)}
+        )
+        self.assertEqual(conversation.status_code, 404)
 
         await set_status("active")
         self.assertEqual(await public_listings(), before)

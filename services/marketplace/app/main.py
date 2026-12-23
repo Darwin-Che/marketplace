@@ -6,6 +6,7 @@ from fastapi import FastAPI
 
 from app.api.routes.assets import router as assets_router
 from app.api.routes.auth import router as auth_router
+from app.api.routes.conversations import router as conversations_router
 from app.api.routes.health import router as health_router
 from app.api.routes.listings import router as listings_router
 from app.api.routes.proposals import router as proposals_router
@@ -42,3 +43,4 @@ app.include_router(listings_router)
 app.include_router(regions_router)
 app.include_router(reports_router)
 app.include_router(proposals_router)
+app.include_router(conversations_router)
