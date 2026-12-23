@@ -156,6 +156,44 @@ class BuyerProposalTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual((await self.create(user=self.seller)).status_code, 403)
 
+    async def test_one_pending_proposal_per_buyer_and_listing(self):
+        # Separate submissions, so the idempotency key does not merge them.
+        responses = await asyncio.gather(self.create(), self.create())
+        self.assertEqual(sorted(r.status_code for r in responses), [201, 409])
+        created, refused = sorted(responses, key=lambda r: r.status_code)
+        self.assertIn("already have a pending proposal", refused.json()["detail"])
+        self.assertEqual((await self.create(user=self.other)).status_code, 201)
+
+        url = "/proposals/" + created.json()["id"] + "/withdraw"
+        self.assertEqual(
+            (await self.client.post(url, headers=self.auth())).status_code, 200
+        )
+        self.assertEqual((await self.create()).status_code, 201)
+
+        for status in ("accepted", "rejected", "outofstock"):
+            with self.subTest(status=status):
+                async with self.engine.begin() as c:
+                    await c.execute(update(Proposal).values(status=status))
+                self.assertEqual((await self.create()).status_code, 201)
+
+    async def test_pending_proposal_does_not_block_another_listing(self):
+        self.assertEqual((await self.create()).status_code, 201)
+        async with self.engine.begin() as c:
+            lamp = await c.scalar(
+                insert(Listing)
+                .values(
+                    title="Lamp",
+                    publisher_id=self.seller,
+                    region_id=await c.scalar(select(Region.id)),
+                    quantity=3,
+                )
+                .returning(Listing.id)
+            )
+            await c.execute(
+                insert(ListingLogistics).values(listing_id=lamp, method="pickup")
+            )
+        self.assertEqual((await self.create(listing_id=str(lamp))).status_code, 201)
+
     async def test_permissions_and_terminal_status(self):
         created = (await self.create()).json()
         url = "/proposals/" + created["id"] + "/withdraw"
