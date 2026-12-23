@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Suspense } from "react";
+import { ListingProposals } from "@/components/proposals/listing-proposals";
 import { ListingForm } from "@/components/publish/listing-form";
 import { fetchListingForViewer } from "@/lib/listing-management-client";
 import type { EditableListing } from "@/lib/api";
@@ -18,7 +19,17 @@ async function EditListing({ params }: { params: Promise<{ id: string }> }) {
   );
   if (!listing) notFound();
   return (
-    <ListingForm key={listing.id} initialListing={listing as EditableListing} />
+    <>
+      <ListingForm
+        key={listing.id}
+        initialListing={listing as EditableListing}
+      />
+      {/* Sold and hidden listings open here, so the seller needs them here too. */}
+      <ListingProposals
+        listingId={listing.id}
+        sellerId={listing.publisher.id}
+      />
+    </>
   );
 }
 
