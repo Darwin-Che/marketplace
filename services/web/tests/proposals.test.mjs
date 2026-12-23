@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createProposal,
   createProposalSubmitter,
+  fetchListingProposals,
   withdrawProposal,
   prepareProposal,
   ProposalRequestError,
@@ -113,4 +114,41 @@ test("rejects malformed successful responses", async () => {
   await assert.rejects(
     createProposal(input, "key", async () => Response.json({})),
   );
+});
+
+const listed = {
+  ...saved,
+  buyer: { id: "buyer", name: "Bea", avatar_url: null, username: "bea" },
+};
+
+test("lists one listing's proposals with authentication cookies", async () => {
+  const page = await fetchListingProposals(
+    "listing",
+    40,
+    undefined,
+    async (url, init) => {
+      assert.equal(url, "/api/proposals?listing=listing&limit=40");
+      assert.equal(init.credentials, "same-origin");
+      assert.equal(init.cache, "no-store");
+      return Response.json({ items: [listed], total: 3, limit: 40, offset: 0 });
+    },
+  );
+  assert.deepEqual(page, { items: [listed], total: 3 });
+});
+
+test("rejects failed, malformed and mismatched proposal lists", async () => {
+  const list = (body, init) =>
+    fetchListingProposals("listing", 20, undefined, async () =>
+      Response.json(body, init),
+    );
+  await assert.rejects(list({}, { status: 503 }), ProposalRequestError);
+  for (const body of [
+    {},
+    { items: [listed], total: 0 },
+    { items: [saved], total: 1 },
+    { items: [{ ...listed, buyer: { ...listed.buyer, id: "x" } }], total: 1 },
+    { items: [{ ...listed, listing_id: "another" }], total: 1 },
+  ]) {
+    await assert.rejects(list(body));
+  }
 });

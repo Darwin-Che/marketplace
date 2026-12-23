@@ -1,4 +1,5 @@
 import type { Listing } from "@/lib/api";
+import type { PublicProfile } from "@/lib/users";
 
 export type ProposalInput = {
   listing_id: string;
@@ -14,6 +15,23 @@ export type Proposal = ProposalInput & {
   status: "pending" | "accepted" | "rejected" | "withdrawn" | "outofstock";
   created_at: string;
   updated_at: string;
+};
+
+export type ProposalWithBuyer = Proposal & {
+  buyer: Pick<PublicProfile, "id" | "name" | "avatar_url">;
+};
+
+export type ProposalsPage = {
+  items: ProposalWithBuyer[];
+  total: number;
+};
+
+export const PROPOSAL_STATUS_LABELS: Record<Proposal["status"], string> = {
+  pending: "Pending",
+  accepted: "Accepted",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
+  outofstock: "Out of stock",
 };
 
 export type ProposalErrors = Partial<
@@ -100,6 +118,20 @@ export function parseProposal(value: unknown): Proposal {
     throw new Error("The API returned an invalid proposal response.");
   }
   return value as Proposal;
+}
+
+export function parseProposalWithBuyer(value: unknown): ProposalWithBuyer {
+  const proposal = parseProposal(value);
+  const { buyer } = value as Record<string, unknown>;
+  if (
+    !record(buyer) ||
+    buyer.id !== proposal.buyer_id ||
+    typeof buyer.name !== "string" ||
+    !(buyer.avatar_url === null || typeof buyer.avatar_url === "string")
+  ) {
+    throw new Error("The API returned an invalid proposal buyer.");
+  }
+  return proposal as ProposalWithBuyer;
 }
 
 export class ProposalRequestError extends Error {
@@ -203,4 +235,40 @@ export async function withdrawProposal(
   if (proposal.id !== id || proposal.status !== "withdrawn")
     throw new Error("The API returned an invalid withdrawal response.");
   return proposal;
+}
+
+/**
+ * Proposals on one listing, latest change first. The backend decides whose:
+ * the seller gets all of them, and a buyer gets only their own.
+ */
+export async function fetchListingProposals(
+  listingId: string,
+  limit: number,
+  signal?: AbortSignal,
+  fetcher: typeof fetch = fetch,
+): Promise<ProposalsPage> {
+  const query = new URLSearchParams({
+    listing: listingId,
+    limit: String(limit),
+  });
+  const response = await fetcher(`/api/proposals?${query}`, {
+    credentials: "same-origin",
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok) throw await failure(response);
+  const body: unknown = await response.json();
+  if (
+    !record(body) ||
+    !Array.isArray(body.items) ||
+    !Number.isSafeInteger(body.total) ||
+    (body.total as number) < body.items.length
+  ) {
+    throw new Error("The API returned an invalid proposal list.");
+  }
+  const items = body.items.map(parseProposalWithBuyer);
+  if (items.some((item) => item.listing_id !== listingId)) {
+    throw new Error("The API returned proposals for a different listing.");
+  }
+  return { items, total: body.total as number };
 }

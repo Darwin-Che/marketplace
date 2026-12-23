@@ -6,6 +6,7 @@ import { ListingFacts } from "@/components/listing/listing-facts";
 import { ListingGallery } from "@/components/listing/listing-gallery";
 import { MoreFromSeller } from "@/components/listing/more-from-seller";
 import { SellerCard } from "@/components/listing/seller-card";
+import { ListingProposals } from "@/components/proposals/listing-proposals";
 import { BackToListings } from "@/components/navigation/back-to-listings";
 import { RelativeTime } from "@/components/marketplace/relative-time";
 import { createMockListingsClient } from "@/lib/listings/mock-client";
@@ -67,6 +68,10 @@ export default async function ListingPage({
           </div>
         </div>
       </article>
+      <ListingProposals
+        listingId={listing.id}
+        sellerId={listing.publisher.id}
+      />
       <Suspense fallback={null}>
         <MoreFromSeller listing={listing} />
       </Suspense>
