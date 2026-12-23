@@ -97,6 +97,21 @@ async def create_proposal(
     )
     if method is None:
         raise UnsupportedLogistics()
+    # The listing lock makes concurrent submissions check this one at a time.
+    pending = await session.scalar(
+        select(Proposal.id)
+        .where(
+            Proposal.listing_id == listing.id,
+            Proposal.buyer_id == buyer_id,
+            Proposal.status == "pending",
+        )
+        .limit(1)
+    )
+    if pending is not None:
+        raise ProposalConflict(
+            "You already have a pending proposal on this listing. "
+            "Withdraw it before making a new one."
+        )
 
     proposal = Proposal(**data.model_dump(), buyer_id=buyer_id)
     session.add(proposal)
