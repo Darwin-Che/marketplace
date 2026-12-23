@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  Handshake,
-  Package,
-  Search,
-  UserRound,
-  MessageCircle,
-} from "lucide-react";
+import { Handshake, Package, Search, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
@@ -23,7 +17,6 @@ const destinations = [
     section: "/proposals",
   },
   { href: "/chat-center", label: "Chats", icon: MessageCircle },
-  { href: "/account", label: "Account", icon: UserRound },
 ];
 
 function NavigationItems({
