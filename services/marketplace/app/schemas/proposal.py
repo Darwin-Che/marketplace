@@ -1,10 +1,12 @@
-"""Buyer input and shared proposal action responses."""
+"""Buyer input, shared proposal action responses, and proposal lists."""
 
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+
+from app.schemas.user import PublicProfile
 
 
 class CreateProposal(BaseModel):
@@ -23,3 +25,15 @@ class ProposalResponse(CreateProposal):
     status: Literal["pending", "accepted", "rejected", "withdrawn", "outofstock"]
     created_at: AwareDatetime
     updated_at: AwareDatetime
+
+
+class ProposalWithBuyer(ProposalResponse):
+    # The seller needs to know who made each offer.
+    buyer: PublicProfile
+
+
+class ProposalsResponse(BaseModel):
+    items: list[ProposalWithBuyer]
+    total: int
+    limit: int
+    offset: int

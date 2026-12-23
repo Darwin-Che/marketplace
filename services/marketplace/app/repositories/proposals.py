@@ -1,9 +1,12 @@
-"""Buyer proposal actions. Lock the listing before locking any proposal."""
+"""Proposal reads and buyer actions.
+
+Actions lock the listing before locking any proposal.
+"""
 
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +15,13 @@ from app.models.listing_logistics import ListingLogistics
 from app.models.proposal import Proposal
 from app.models.proposal_creation import ProposalCreation
 from app.models.user import User
-from app.schemas.proposal import CreateProposal, ProposalResponse
+from app.repositories.users import public_profile
+from app.schemas.proposal import (
+    CreateProposal,
+    ProposalResponse,
+    ProposalsResponse,
+    ProposalWithBuyer,
+)
 
 
 class ProposalNotFound(Exception):
@@ -133,3 +142,44 @@ async def withdraw_proposal(
     response = proposal_response(proposal)
     await session.commit()
     return response
+
+
+async def list_listing_proposals(
+    session: AsyncSession, listing_id: UUID, viewer_id: UUID, limit: int, offset: int
+) -> ProposalsResponse:
+    """The viewer's proposals on one listing, or all of them for its seller.
+
+    The listing may have any status, so both sides keep their history after it
+    sells. An unknown listing and one without visible proposals both give an
+    empty list, which does not reveal whether a private listing exists.
+    """
+    visible = (
+        Proposal.listing_id == listing_id,
+        or_(Proposal.buyer_id == viewer_id, Listing.publisher_id == viewer_id),
+    )
+    total = await session.scalar(
+        select(func.count())
+        .select_from(Proposal)
+        .join(Listing, Listing.id == Proposal.listing_id)
+        .where(*visible)
+    )
+    rows = await session.execute(
+        select(Proposal, User)
+        .join(Listing, Listing.id == Proposal.listing_id)
+        .join(User, User.id == Proposal.buyer_id)
+        .where(*visible)
+        .order_by(Proposal.updated_at.desc(), Proposal.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return ProposalsResponse(
+        items=[
+            ProposalWithBuyer(
+                **proposal_response(proposal).model_dump(), buyer=public_profile(buyer)
+            )
+            for proposal, buyer in rows
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
