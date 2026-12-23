@@ -1,6 +1,6 @@
 "use client";
 
-import { Package, Search, UserRound } from "lucide-react";
+import { Handshake, Package, Search, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
@@ -9,6 +9,12 @@ import { cn } from "@/lib/utils";
 const destinations = [
   { href: "/search", label: "Search", icon: Search },
   { href: "/my-listings", label: "My listings", icon: Package },
+  {
+    href: "/proposals/buyer",
+    label: "Proposals",
+    icon: Handshake,
+    section: "/proposals",
+  },
   { href: "/account", label: "Account", icon: UserRound },
 ];
 
@@ -22,7 +28,7 @@ function NavigationItems({
   return (
     <nav
       aria-label={mobile ? "Mobile navigation" : "Main navigation"}
-      className={mobile ? "grid grid-cols-3" : "flex items-center gap-2"}
+      className={mobile ? "grid grid-cols-4" : "flex items-center gap-2"}
     >
       {!mobile && (
         <form
@@ -48,8 +54,9 @@ function NavigationItems({
       )}
       {destinations
         .filter((item) => mobile || item.href !== "/search")
-        .map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || pathname?.startsWith(`${href}/`);
+        .map(({ href, label, icon: Icon, section = href }) => {
+          const active =
+            pathname === section || pathname?.startsWith(`${section}/`);
           return (
             <Link
               key={href}
