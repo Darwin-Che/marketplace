@@ -60,6 +60,9 @@ export default async function ListingPage({
             listingId={listing.id}
             listingTitle={listing.title}
             sellerId={listing.publisher.id}
+            sellerName={listing.publisher.name}
+            listingImage={photos[0] ?? ""}
+            listingPrice={listing.price}
           />
           <SellerCard seller={listing.publisher} />
           <div className="mt-8 border-t border-border pt-6">

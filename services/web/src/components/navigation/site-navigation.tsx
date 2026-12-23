@@ -1,9 +1,16 @@
 "use client";
 
-import { Handshake, Package, Search, UserRound } from "lucide-react";
+import {
+  Handshake,
+  Package,
+  Search,
+  UserRound,
+  MessageCircle,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
+import { useUnreadChats } from "@/components/chat/unread-provider";
 import { cn } from "@/lib/utils";
 
 const destinations = [
@@ -15,6 +22,7 @@ const destinations = [
     icon: Handshake,
     section: "/proposals",
   },
+  { href: "/chat-center", label: "Chats", icon: MessageCircle },
   { href: "/account", label: "Account", icon: UserRound },
 ];
 
@@ -25,6 +33,7 @@ function NavigationItems({
   mobile: boolean;
   pathname?: string;
 }) {
+  const unread = useUnreadChats();
   return (
     <nav
       aria-label={mobile ? "Mobile navigation" : "Main navigation"}
@@ -72,7 +81,18 @@ function NavigationItems({
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              <Icon size={mobile ? 21 : 18} aria-hidden="true" />
+              <span className="relative inline-flex">
+                <Icon size={mobile ? 21 : 18} aria-hidden="true" />
+                {href === "/chat-center" && unread && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-1 -top-1 size-2.5 rounded-full bg-emerald-500 ring-2 ring-background"
+                  />
+                )}
+              </span>
+              {href === "/chat-center" && unread && (
+                <span className="sr-only">Unread messages. </span>
+              )}
               <span>{label}</span>
             </Link>
           );

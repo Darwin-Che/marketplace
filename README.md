@@ -103,6 +103,24 @@ the postal field keeps the city; editing the city clears the postal selection.
 
 ## Page URLs
 
+The listing's **Chat with seller** button starts a conversation through
+`POST /api/conversations` (backend route: `/conversations`) with
+`{"listing_id": "<listing UUID>"}`. Sign-in is required; the backend derives
+the seller from the available listing and rejects self-chat, unavailable
+listings, and arbitrary recipient fields. A new conversation returns `201`;
+an existing conversation returns `200`. Both return `{id, seller_id, created}`.
+The existing schema keeps one conversation per pair of users, shared across
+their listings; concurrent requests reuse the same conversation and its two
+participants. Apply migrations through `0012_create_chatroom` with
+`make db-migrate` before using this endpoint. The button opens a right-side chat panel with the listing card and a message
+composer. Participants can read and send messages via
+`GET /api/conversations/{id}/messages` and
+`POST /api/conversations/{id}/send`. Reads accept `limit` (1–100, default 50),
+`before_seq` or `after_seq` (exclusive cursors, not both). Without a cursor,
+the latest page is returned; every page is ordered by ascending `seq`. Writes require `body` (1–4000 characters) and
+a UUID `client_idem_id` for safe retries. The panel refreshes every three seconds.
+Messages persist across reopening; both participants can access them from `/chat-center`.
+
 ```
 / -> Home / Discover Page
 /search?q=bike -> Search Page
@@ -153,3 +171,25 @@ individual commands and test conventions.
 
 - [Local development](doc/local-dev.md): configuration, hot reload, commands, and troubleshooting.
 - [GCE deployment](doc/gce.md): VM setup, secrets, HTTPS, deployment pipeline, and operations.
+
+`/chat-center` lists the signed-in user's conversations, newest activity first,
+with the other participant's public profile, latest message and unread marker.
+`GET /api/conversations` returns an array of
+`{id, other_user, created_at, last_activity_at, latest_message, read_mark_seq, has_unread}`.
+The full `other_user` public profile excludes private email and credentials.
+Empty conversations have `latest_message: null`. Incoming messages above the
+caller's read mark count as unread; the caller's own messages do not.
+Opening a chat reads messages and advances only that participant's read mark via
+`POST /api/conversations/{id}/read` with `{seq}`. Read marks never move backwards.
+Both buyers and sellers can open `/chats/{conversation_id}` from this list and reply.
+Conversation messages poll every 3 seconds; Chat Center polls every 10 seconds.
+Message objects contain `id`, `conversation_id`, `seq`, `sender_id`, `body`,
+`sent_at`, and `client_idem_id`. The chat page supports loading earlier messages.
+
+Conversation summaries also include `listing: {id, title, cover_image, price}`
+(or `null` for older conversations). After migration `0014_conversation_listing`,
+clicking **Chat with seller** stores a card snapshot of that listing; opening
+another listing for the same pair updates the card without changing message
+history or activity ordering. Chat Center uses this card in the chat panel.
+Existing conversations have no recoverable listing association: open the intended
+listing and click **Chat with seller** once to attach its card.
