@@ -2,7 +2,7 @@
 
 import { ChevronDown, LogIn, LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { UserAvatar } from "@/components/auth/user-avatar";
 import { signOut } from "@/lib/auth/client";
 import { goToSignIn, useCurrentUser } from "@/lib/auth/use-current-user";
@@ -14,6 +14,24 @@ import { goToSignIn, useCurrentUser } from "@/lib/auth/use-current-user";
 export function AccountMenu() {
   const state = useCurrentUser();
   const [signingOut, setSigningOut] = useState(false);
+  const menuRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    function handlePointerDown(event: PointerEvent) {
+      const menu = menuRef.current;
+      if (
+        menu?.open &&
+        event.target instanceof Node &&
+        !menu.contains(event.target)
+      ) {
+        menu.open = false;
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    return () =>
+      document.removeEventListener("pointerdown", handlePointerDown, true);
+  }, []);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -44,7 +62,7 @@ export function AccountMenu() {
 
   const { user } = state;
   return (
-    <details className="group relative shrink-0">
+    <details ref={menuRef} className="group relative shrink-0">
       <summary
         aria-label={`Account menu for ${user.name}`}
         className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg px-1.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"

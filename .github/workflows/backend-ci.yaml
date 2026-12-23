@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   checks:
-    name: Backend formatting, lint, and unit tests
+    name: CI
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
