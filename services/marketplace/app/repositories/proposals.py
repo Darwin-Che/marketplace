@@ -20,6 +20,7 @@ from app.models.user import User
 from app.repositories.users import public_profile
 from app.schemas.proposal import (
     CreateProposal,
+    ProposalDetail,
     ProposalGroup,
     ProposalGroupsResponse,
     ProposalListing,
@@ -168,6 +169,33 @@ async def withdraw_proposal(
     response = proposal_response(proposal)
     await session.commit()
     return response
+
+
+async def find_proposal(
+    session: AsyncSession, proposal_id: UUID, viewer_id: UUID
+) -> ProposalDetail | None:
+    """One proposal, for its buyer or its seller. Nobody else learns it exists."""
+    row = (
+        await session.execute(
+            select(Proposal, User, Listing)
+            .join(Listing, Listing.id == Proposal.listing_id)
+            .join(User, User.id == Proposal.buyer_id)
+            .where(
+                Proposal.id == proposal_id,
+                or_(Proposal.buyer_id == viewer_id, Listing.publisher_id == viewer_id),
+            )
+            .options(joinedload(Listing.publisher), selectinload(Listing.images))
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    proposal, buyer, listing = row
+    return ProposalDetail(
+        **proposal_with_buyer(proposal, buyer).model_dump(),
+        listing=proposal_listing(listing),
+        seller=public_profile(listing.publisher),
+        viewer="buyer" if proposal.buyer_id == viewer_id else "seller",
+    )
 
 
 async def list_listing_proposals(
