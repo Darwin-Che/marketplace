@@ -1,9 +1,9 @@
-"""Authenticated buyer creation and withdrawal endpoints."""
+"""Authenticated proposal lists, and buyer creation and withdrawal endpoints."""
 
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Response
 
 from app.api.auth import CurrentUser
 from app.api.dependencies import Session
@@ -13,9 +13,14 @@ from app.repositories.proposals import (
     ProposalNotFound,
     UnsupportedLogistics,
     create_proposal,
+    list_listing_proposals,
     withdraw_proposal,
 )
-from app.schemas.proposal import CreateProposal, ProposalResponse
+from app.schemas.proposal import (
+    CreateProposal,
+    ProposalResponse,
+    ProposalsResponse,
+)
 
 router = APIRouter(prefix="/proposals", tags=["proposals"])
 
@@ -37,6 +42,20 @@ def action_error(error: Exception) -> HTTPException:
             ],
         )
     return HTTPException(409, str(error))
+
+
+@router.get("", response_model=ProposalsResponse)
+async def get_listing_proposals(
+    listing: UUID,
+    user: CurrentUser,
+    session: Session,
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ProposalsResponse:
+    """The seller sees every proposal on the listing; a buyer sees only their own."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await list_listing_proposals(session, listing, user.id, limit, offset)
 
 
 @router.post("", response_model=ProposalResponse, status_code=201)
