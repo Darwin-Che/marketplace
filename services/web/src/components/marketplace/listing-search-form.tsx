@@ -95,7 +95,7 @@ export function ListingSearchForm({
             : "h-12 min-w-0 flex-1 rounded-lg border border-input bg-background px-4 outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
         }
         onFocus={(event) => suggest(event.currentTarget.value)}
-        onChange={(event) => {
+        onInput={(event) => {
           if (!composing.current) suggest(event.currentTarget.value);
         }}
         onBlur={() => {
