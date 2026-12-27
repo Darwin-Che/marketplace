@@ -29,11 +29,7 @@ function NavigationItems({
 }) {
   const unread = useUnreadChats();
   return (
-    <nav
-      aria-label={mobile ? "Mobile navigation" : "Main navigation"}
-      className={mobile ? "grid grid-cols-4" : "flex items-center gap-2"}
-    >
-      {!mobile && <ListingSearchForm header />}
+    <>
       {destinations
         .filter((item) => mobile || item.href !== "/search")
         .map(({ href, label, icon: Icon, section = href }) => {
@@ -70,7 +66,7 @@ function NavigationItems({
             </Link>
           );
         })}
-    </nav>
+    </>
   );
 }
 
@@ -81,9 +77,15 @@ function ActiveNavigation({ mobile }: { mobile: boolean }) {
 
 export function SiteNavigation({ mobile = false }: { mobile?: boolean }) {
   return (
-    <Suspense fallback={<NavigationItems mobile={mobile} />}>
-      <ActiveNavigation mobile={mobile} />
-    </Suspense>
+    <nav
+      aria-label={mobile ? "Mobile navigation" : "Main navigation"}
+      className={mobile ? "grid grid-cols-4" : "flex items-center gap-2"}
+    >
+      {!mobile && <ListingSearchForm header />}
+      <Suspense fallback={<NavigationItems mobile={mobile} />}>
+        <ActiveNavigation mobile={mobile} />
+      </Suspense>
+    </nav>
   );
 }
 
