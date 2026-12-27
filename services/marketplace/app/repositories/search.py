@@ -1,5 +1,6 @@
-"""Public listing title suggestions and paginated BM25 matches."""
+"""Retrieve a bounded set of public listings and paginate the fused ranking."""
 
+import logging
 import re
 
 from sqlalchemy import func, select
@@ -8,9 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.listing import Listing
 from app.repositories.listings import PUBLICLY_VISIBLE, RELATIONSHIPS, listing_response
 from app.repositories.search_bm25 import search_bm25
+from app.repositories.search_embedding import search_embedding
 from app.schemas.listing import ListingsResponse
+from app.search_embeddings import EmbeddingError
+from app.search_ranking import reciprocal_rank_fusion
 
-MAX_CANDIDATES = 100
+logger = logging.getLogger(__name__)
+CANDIDATES_PER_SOURCE = 100
 
 
 async def suggest_titles(session: AsyncSession, query: str) -> list[str]:
@@ -50,7 +55,14 @@ async def suggest_titles(session: AsyncSession, query: str) -> list[str]:
 async def search_listings(
     session: AsyncSession, query: str, limit: int, offset: int
 ) -> ListingsResponse:
-    ranked = await search_bm25(session, query, MAX_CANDIDATES)
+    # The model call takes place before acquiring a database connection.
+    try:
+        semantic = await search_embedding(session, query, CANDIDATES_PER_SOURCE)
+    except EmbeddingError:
+        logger.warning("Embedding unavailable, serving keyword results")
+        semantic = []
+    lexical = await search_bm25(session, query, CANDIDATES_PER_SOURCE)
+    ranked = reciprocal_rank_fusion(lexical, semantic)
 
     if ranked:
         visible = await session.scalars(

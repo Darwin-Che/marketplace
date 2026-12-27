@@ -104,7 +104,9 @@ the postal field keeps the city; editing the city clears the postal selection.
 Search ranks public listing titles and descriptions with ParadeDB BM25 on
 PostgreSQL 17. Try `GET /api/listings/search?query=chair` and
 `GET /api/listings/suggestions?query=b`. See [listing search](doc/local-dev.md#listing-search)
-for the database image change, migration and local checks.
+for the database image change, migration and local checks. Compose starts
+MiniLM alongside the API. Search combines keyword and vector matches, and
+continues serving keywords while the model is loading or unavailable.
 
 ## Page URLs
 
