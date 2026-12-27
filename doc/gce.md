@@ -7,8 +7,8 @@ Compute Engine VM. It assumes an Ubuntu 24.04 LTS VM and the repository
 For development on your own computer, see [the local development guide](local-dev.md).
 
 Shared configuration is fixed in `compose.yaml`; VM-specific behavior lives
-in `compose.remote.yaml`. Only the remote override uses `${...}` substitution,
-for the hostname, database password, and optional sign-in settings, loaded from the protected
+in `compose.remote.yaml`. Compose reads the hostname,
+database password, sign-in settings and search overrides from the protected
 `/etc/marketplace/remote.env` file. Image versions, database name and username,
 and the internal backend URL are fixed in Compose.
 
@@ -26,7 +26,14 @@ The remote stack currently contains:
   at `/api/hello` and docs at `/api/docs`
 - Caddy on public ports 80 and 443
 - Dozzle at `/ops/`, behind Caddy and password authentication
-- PostgreSQL with a persistent local volume, published on TCP port 15432
+- PostgreSQL 17 with pg_search and pgvector on a persistent volume, published on TCP port 15432
+- MiniLM served by `embeddings` on the backend network only
+
+Back up the database before changing images. The initial deployment downloads
+model weights into the `search_models` volume. Check disk and memory capacity
+before rolling out. The API serves keyword results while vectors are pending.
+See [listing search](local-dev.md#listing-search) for architecture selection,
+configuration and checks.
 
 External database clients connect to `VM_PUBLIC_IP:15432`. Containers continue
 to connect to `postgres:5432` on the backend Docker network.
@@ -46,7 +53,7 @@ GitHub deploy branch
       |
       | scripts/reconcile-remote.sh
       v
-Docker Compose: Next.js + FastAPI + Caddy + Dozzle + PostgreSQL
+Docker Compose: Next.js + FastAPI + Caddy + Dozzle + PostgreSQL + MiniLM
 
 04:17 America/New_York every day:
 GitHub Actions force-resets deploy to main
