@@ -26,6 +26,8 @@ from app.models.listing_creation import ListingCreation
 from app.models.listing_image import ListingImage
 from app.models.listing_logistics import ListingLogistics
 from app.models.region import Region
+from app.models.user import User
+from app.repositories.search_bm25 import search_bm25
 from fakes import make_settings
 from seeds.listings import read_listings, seed_listings
 from seeds.users import read_users, seed_users
@@ -874,6 +876,39 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             (await self.client.get("/listings/" + str(fixture.id))).status_code, 404
         )
         self.assertEqual((await self.client.get("/listings")).json()["total"], 35)
+
+    async def test_bm25_indexes_title_and_description_and_filters_before_limit(self):
+        good, other = self.fixtures[0].data, self.fixtures[1].data
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                update(Listing).where(Listing.id == good.id).values(title="Zorplamp")
+            )
+            await conn.execute(
+                update(Listing)
+                .where(Listing.id == other.id)
+                .values(description="Blue zorplamp")
+            )
+
+        async with api.app.state.sessions() as session:
+            ids = await search_bm25(session, "ZORPLAMP")
+            self.assertCountEqual(ids, [good.id, other.id])
+            self.assertEqual(await search_bm25(session, "  "), [])
+            self.assertEqual(await search_bm25(session, "zorplamp", 1), ids[:1])
+        for status in ("hidden", "sold", "archived"):
+            async with self.engine.begin() as conn:
+                await conn.execute(
+                    update(Listing).where(Listing.id == good.id).values(status=status)
+                )
+            async with api.app.state.sessions() as session:
+                self.assertEqual(await search_bm25(session, "zorplamp", 1), [other.id])
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                update(User)
+                .where(User.id == other.publisher_id)
+                .values(status="banned")
+            )
+        async with api.app.state.sessions() as session:
+            self.assertEqual(await search_bm25(session, "zorplamp"), [])
 
     async def test_related_queries_do_not_grow_with_page_size(self):
         queries = []
