@@ -60,7 +60,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund --ignore-scripts playwright-core@1.57.0
           cp scripts/search-runtime.mjs "$RUNNER_TEMP/browser/"
           google-chrome --version
-      - name: Publish, query, edit and hide via the gateway and Chrome
+      - name: Verify desktop and touch suggestions, publishing and visibility in Chrome
         run: node "$RUNNER_TEMP/browser/search-runtime.mjs" lexical
       - name: Load the actual CPU model and verify its output
         env:

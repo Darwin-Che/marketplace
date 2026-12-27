@@ -114,18 +114,139 @@ if (mode === "hybrid") await waitForRevision(1);
 
 const browser=await chromium.launch({channel:"chrome",headless:true});
 try {
-  const page=await browser.newPage({viewport:{width:1440,height:960}});
+  const page=await browser.newPage({hasTouch:true,viewport:{width:1440,height:960}});
   page.setDefaultTimeout(25000);
   const errors=[];
   page.on("pageerror", err=>errors.push(err.message.slice(0,200)));
   await page.goto(base,{waitUntil:"domcontentloaded",timeout:60000});
   const input=page.locator('header input[name="q"]');
+  if (mode === "lexical") {
+    const hydrated = () =>
+      page.locator("header").getByRole("button", { name: "Sign in", exact: true }).waitFor();
+    const matchSuggestion = (query) => (url) =>
+      url.origin === base &&
+      url.pathname === "/search/suggestions" &&
+      url.searchParams.get("q") === query;
+    const responseFor = (query) =>
+      page.waitForResponse((response) =>
+        response.request().method() === "GET" &&
+        matchSuggestion(query)(new URL(response.url())),
+      );
+    const catalog = new Set((await request("/listings?limit=100")).items.map((x) => x.title));
+    const options = (scope) =>
+      page.locator(scope + ' [role="listbox"]:visible [role="option"]:visible');
+    async function suggest(field, scope, query) {
+      const pending = responseFor(query);
+      await field.fill(query);
+      const response = await pending;
+      assert.equal(response.status(), 200);
+      const names = await response.json();
+      assert.ok(Array.isArray(names) && names.length > 0 && names.length <= 6);
+      assert.equal(new Set(names).size, names.length);
+      for (const name of names) {
+        assert.ok(catalog.has(name), "Unknown suggested title: " + name);
+        assert.ok(name.toLowerCase().split(/[^a-z0-9]+/).some((word) => word.startsWith(query)),
+          "Expected a word beginning with " + query + " in " + name);
+      }
+      await page.waitForFunction(({ scope, names }) => {
+        const nodes = Array.from(document.querySelectorAll(scope + ' [role="listbox"] [role="option"]'))
+          .filter((el) => el.getClientRects().length > 0);
+        return nodes.length === names.length && nodes.every((el, i) => el.textContent.trim() === names[i]);
+      }, { scope, names });
+      return names;
+    }
+    async function selected(title) {
+      await page.waitForURL((url) => url.pathname === "/search" && url.searchParams.get("q") === title,
+        { waitUntil: "domcontentloaded" });
+      await page.locator('main p[role="status"]').filter({ hasText: title }).waitFor();
+      assert.equal(await page.locator("#listing-query").inputValue(), title);
+    }
+    await hydrated();
+    const suggestions=await suggest(input, "header", "b");
+    check("Live suggestions for the letter b",suggestions.join(" | "));
+    assert.equal(suggestions.length,6);
+    assert.match(suggestions[0],/^b/i);
+    const box=await input.boundingBox();
+    const list=await page.locator("header [role=listbox]").boundingBox();
+    assert.ok(list.y >= box.y+box.height-1 && list.y < box.y+box.height+18);
+    assert.ok(list.width >= box.width && list.x+list.width<=1440);
+    await options("header").first().click({trial:true});
+    await page.mouse.move(1,1);
+    await input.press("Escape");
+    await options("header").first().waitFor({ state: "hidden" });
+    assert.equal(await input.inputValue(), "b");
+    const bikes = await suggest(input, "header", "bi");
+    await input.press("ArrowDown");
+    await input.press("Enter");
+    await selected(bikes[0]);
+    check("Live title suggestions, word prefixes, Escape and keyboard selection", bikes[0]);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await hydrated();
+    const mobile = page.locator("#listing-query");
+    const lateRoute = matchSuggestion("cam");
+    let release;
+    const hold = new Promise((resolve) => { release = resolve; });
+    const delayCamera = async (route) => {
+      await hold;
+      // A correctly cancelled request can no longer be fulfilled.
+      await route.fulfill({ json: ["Film camera"] }).catch(() => {});
+    };
+    await page.route(lateRoute, delayCamera);
+    try {
+      const started = page.waitForRequest((req) => lateRoute(new URL(req.url())));
+      await mobile.fill("cam");
+      await started;
+      const plants = await suggest(mobile, "main", "pla");
+      release();
+      await wait(350);
+      assert.equal(await mobile.inputValue(), "pla");
+      assert.deepEqual((await options("main").allTextContents()).map((s) => s.trim()), plants);
+      await mobile.fill("");
+      await options("main").first().waitFor({ state: "hidden" });
+    } finally {
+      release();
+      await page.unroute(lateRoute, delayCamera);
+    }
+    const unavailable = matchSuggestion("cha");
+    const failOnce = (route) => route.fulfill({ status: 503, json: { detail: "QA outage" } });
+    await page.route(unavailable, failOnce);
+    try {
+      const failed = responseFor("cha");
+      await mobile.fill("cha");
+      const failure = await failed;
+      assert.equal(failure.status(), 503);
+      await failure.finished();
+      await options("main").first().waitFor({ state: "hidden" });
+      assert.equal(await mobile.inputValue(), "cha");
+    } finally {
+      await page.unroute(unavailable, failOnce);
+    }
+    const phones = await suggest(mobile, "main", "hea");
+    await options("main").first().tap();
+    await selected(phones[0]);
+    check("Mobile selection, stale response, clear and network recovery", phones[0]);
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.goto(base, { waitUntil: "domcontentloaded", timeout: 60000 });
+    await hydrated();
+    await input.waitFor();
+    assert.equal(await input.inputValue(), "");
+  }
   await input.fill(term);
+  if (mode === "lexical") {
+    await page.locator('header [role="option"]').first().waitFor();
+    await input.press("ArrowUp");
+    await input.press("Escape");
+    assert.equal(await input.inputValue(),term);
+    await input.press("ArrowDown");
+    await page.locator('header [role="option"]').first().waitFor();
+  }
   await input.press("Enter");
   await page.waitForURL(u=>u.pathname==="/search" && u.searchParams.get("q")===term,{waitUntil:"domcontentloaded"});
   await page.locator('main p[role="status"]').filter({hasText:term}).waitFor();
   const link=page.locator('main a[href="/listings/'+item.id+'"]');
   await link.waitFor();
+  if (mode==="lexical") check("Enter without an active option preserves the typed query");
   assert.equal((await link.textContent()).trim(),data.title);
   await link.click();
   await page.locator("main h1").filter({hasText:data.title}).waitFor();
