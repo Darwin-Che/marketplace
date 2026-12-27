@@ -18,7 +18,7 @@ from app.repositories.listings import (
     list_published_listings,
     update_listing,
 )
-from app.repositories.search import search_listings
+from app.repositories.search import search_listings, suggest_titles
 from app.schemas.listing import (
     CreateListing,
     EditableListing,
@@ -28,6 +28,14 @@ from app.schemas.listing import (
 )
 
 router = APIRouter(prefix="/listings", tags=["listings"])
+SearchQuery = Annotated[str, Query(min_length=1, max_length=200)]
+
+
+def clean_query(query: str) -> str:
+    query = query.strip()
+    if not query or "\x00" in query:
+        raise HTTPException(status_code=422, detail="Invalid search query")
+    return query
 
 
 @router.post(
@@ -88,14 +96,18 @@ async def get_listings(
 @router.get("/search", response_model=ListingsResponse)
 async def get_search_results(
     session: Session,
-    query: Annotated[str, Query(min_length=1, max_length=200)],
+    query: SearchQuery,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ListingsResponse:
     """Return ranked public matches. Only configured deployments use embeddings."""
-    if not query.strip() or "\x00" in query:
-        raise HTTPException(status_code=422, detail="Invalid search query")
-    return await search_listings(session, query.strip(), limit, offset)
+    return await search_listings(session, clean_query(query), limit, offset)
+
+
+@router.get("/suggestions", response_model=list[str])
+async def get_suggestions(session: Session, query: SearchQuery) -> list[str]:
+    """Suggest up to six public titles, preferring title prefixes to word prefixes."""
+    return await suggest_titles(session, clean_query(query))
 
 
 @router.get("/mine", response_model=ListingsResponse)

@@ -2,7 +2,7 @@
 
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.listing import Listing
@@ -15,6 +15,52 @@ from app.search_ranking import reciprocal_rank_fusion
 
 logger = logging.getLogger(__name__)
 CANDIDATES_PER_SOURCE = 100
+
+
+async def suggest_titles(session: AsyncSession, query: str) -> list[str]:
+    """Only project title strings. Typing never triggers embedding or hydration."""
+    title = func.lower(Listing.title)
+    prefix = func.lower(query)
+    at_start = func.starts_with(title, prefix)
+    # Check word boundaries only for titles containing the literal input.
+    # Titles are at most 30 characters. No query text is interpreted as a pattern.
+    last = func.length(title) - func.length(prefix)
+    boundary = func.generate_series(1, last).column_valued("boundary")
+    at_word = (
+        select(1)
+        .where(
+            func.substr(title, boundary, 1).regexp_match("[^[:alnum:]]"),
+            func.starts_with(func.substr(title, boundary + 1), prefix),
+        )
+        .correlate(Listing)
+        .exists()
+    )
+    newest = func.row_number().over(
+        partition_by=title,
+        order_by=(Listing.created_at.desc(), Listing.id.desc()),
+    )
+    matches = (
+        select(
+            Listing.title,
+            Listing.created_at,
+            Listing.id,
+            at_start.label("at_start"),
+            newest.label("position"),
+        )
+        .where(*PUBLICLY_VISIBLE, func.strpos(title, prefix) > 0, at_start | at_word)
+        .subquery()
+    )
+    titles = await session.scalars(
+        select(matches.c.title)
+        .where(matches.c.position == 1)
+        .order_by(
+            matches.c.at_start.desc(),
+            matches.c.created_at.desc(),
+            matches.c.id.desc(),
+        )
+        .limit(6)
+    )
+    return list(titles)
 
 
 async def search_listings(

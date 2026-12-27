@@ -238,6 +238,14 @@ retriever. Equal scores prefer keyword order. The response has the usual
 in this bounded union after deduplication, before pagination. Only available
 listings from non-banned sellers can appear.
 
+In the desktop header or on the mobile search page, type `b` to see up to
+six distinct, publicly visible listing titles. Use the arrow keys and Enter
+to search for a suggestion, or press Escape to dismiss it. Enter without a
+selection always searches for the text you typed. Suggestions match the
+start of a title or a word, and never call the embedding provider.
+The web route `/search/suggestions?q=b` uses the configured listings client.
+The corresponding backend endpoint is `/api/listings/suggestions?query=b`.
+
 #### Optional semantic search
 
 On x86-64, start a local CPU embedding server alongside the stack after the

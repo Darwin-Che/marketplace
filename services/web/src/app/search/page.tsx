@@ -1,6 +1,6 @@
-import { Search } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { ListingSearchForm } from "@/components/marketplace/listing-search-form";
 import { ListingGrid } from "@/components/marketplace/listing-grid";
 import { searchListings } from "@/lib/listings";
 import { SEARCH_QUERY_LIMIT } from "@/lib/listings/shared";
@@ -36,32 +36,7 @@ async function SearchContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <form
-        action="/search"
-        role="search"
-        aria-label="Find listings"
-        className="mb-8 flex max-w-2xl flex-wrap gap-3"
-      >
-        <label htmlFor="listing-query" className="sr-only">
-          Search listings
-        </label>
-        <input
-          key={query}
-          id="listing-query"
-          type="search"
-          name="q"
-          maxLength={SEARCH_QUERY_LIMIT}
-          defaultValue={query}
-          placeholder="What are you looking for?"
-          className="h-12 min-w-0 flex-1 rounded-lg border border-input bg-background px-4 outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
-        />
-        <button
-          type="submit"
-          className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <Search size={18} aria-hidden="true" /> Search
-        </button>
-      </form>
+      <ListingSearchForm key={query} initialQuery={query} />
       {!results ? (
         <p role="alert">
           Use at most {SEARCH_QUERY_LIMIT} characters in your search.
