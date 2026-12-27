@@ -2,6 +2,7 @@ import type { Listing } from "@/lib/api";
 import {
   normalizePagination,
   normalizeSearchQuery,
+  SUGGESTION_LIMIT,
   type ListingsClient,
   type ListingsQuery,
 } from "./shared.ts";
@@ -67,21 +68,23 @@ const mockListings: Listing[] = [
       "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85",
     description: "A collection of books on a shelf",
   },
-].map((listing): Listing => ({
-  ...listing,
-  status: "available",
-  images: [listing.cover_image],
-  quantity: 1,
-  logistics: [{ method: "pickup", max_distance_km: null }],
-  region: {
-    id: "new-york-10001",
-    label: "New York, NY, 10001",
-    state_code: "NY",
-    city: "New York",
-    postal_code: "10001",
-  },
-  updated_at: listing.created_at,
-}));
+].map(
+  (listing): Listing => ({
+    ...listing,
+    status: "available",
+    images: [listing.cover_image],
+    quantity: 1,
+    logistics: [{ method: "pickup", max_distance_km: null }],
+    region: {
+      id: "new-york-10001",
+      label: "New York, NY, 10001",
+      state_code: "NY",
+      city: "New York",
+      postal_code: "10001",
+    },
+    updated_at: listing.created_at,
+  }),
+);
 
 export function createMockListingsClient(
   listings: readonly Listing[] = mockListings,
@@ -111,6 +114,38 @@ export function createMockListingsClient(
   }
 
   return {
+    async getSuggestions(query) {
+      const keyword = normalizeSearchQuery(query).toLowerCase();
+      if (!keyword) return [];
+      const matches = listings
+        .filter((item) => item.status === "available")
+        .map(({ title, created_at, id }) => ({
+          title,
+          created_at,
+          id,
+          key: title.toLowerCase(),
+        }))
+        .filter(
+          ({ key }) =>
+            key.startsWith(keyword) ||
+            Array.from(key.matchAll(/[^\p{L}\p{N}]/gu)).some((match) =>
+              key.startsWith(keyword, match.index + match[0].length),
+            ),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.key.startsWith(keyword)) -
+              Number(a.key.startsWith(keyword)) ||
+            Date.parse(b.created_at) - Date.parse(a.created_at) ||
+            b.id.localeCompare(a.id),
+        );
+      const unique = new Map<string, string>();
+      for (const { key, title } of matches) {
+        if (!unique.has(key)) unique.set(key, title);
+        if (unique.size === SUGGESTION_LIMIT) break;
+      }
+      return Array.from(unique.values());
+    },
     async getListing(id) {
       const listing = listings.find(
         (item) => item.id === id && item.status === "available",

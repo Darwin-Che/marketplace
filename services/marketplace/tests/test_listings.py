@@ -125,6 +125,22 @@ class ListingsTests(unittest.TestCase):
             search.assert_awaited_once()
             self.find_query.assert_not_awaited()
 
+    def test_suggestions_return_titles_and_validate_before_lookup(self):
+        url = "/listings/suggestions"
+        with patch.object(listing_routes, "suggest_titles") as suggest:
+            suggest.return_value = ["Bike", "Book"]
+            response = self.client.get(url, params={"query": " b "})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), ["Bike", "Book"])
+            suggest.assert_awaited_once_with(self.session, "b")
+            for query in (None, "", "  ", "\t", "b\x00", "b" * 201):
+                with self.subTest(query=query):
+                    params = {} if query is None else {"query": query}
+                    response = self.client.get(url, params=params)
+                    self.assertEqual(response.status_code, 422)
+            suggest.assert_awaited_once()
+            self.find_query.assert_not_awaited()
+
     def test_invalid_pagination_never_queries_database(self):
         for params in (
             {"limit": 0},

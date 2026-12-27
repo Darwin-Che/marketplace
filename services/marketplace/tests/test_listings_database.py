@@ -912,6 +912,82 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
         async with api.app.state.sessions() as session:
             self.assertEqual(await search_bm25(session, "zorplamp"), [])
 
+    async def test_suggestions_rank_distinct_public_titles_and_match_literals(self):
+        seller = self.fixtures[0].data.publisher_id
+        banned = next(
+            f.data.publisher_id for f in self.fixtures if f.data.publisher_id != seller
+        )
+        # Build a controlled catalog in the isolated test schema, oldest first.
+        titles = [
+            "BOOK",
+            "Blue chair",
+            "A bike",
+            "Book",
+            "City bike",
+            "Wood bench",
+            "Black mug",
+            "E-Bike",
+            "Table",
+            "Rate 90%",
+            "Rate 90_",
+            "Rate 90x",
+            "C++ notes",
+            "Banned",
+            "Behind",
+            "Bought",
+            "Backup",
+        ]
+        excluded = {"Behind": "hidden", "Bought": "sold", "Backup": "archived"}
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        async with self.engine.begin() as conn:
+            await conn.execute(update(Listing).values(status="hidden"))
+            await conn.execute(
+                update(User).where(User.id == banned).values(status="banned")
+            )
+            region = await conn.scalar(select(Region.id).limit(1))
+            await conn.execute(
+                insert(Listing),
+                [
+                    {
+                        "title": title,
+                        "description": "Bike",
+                        "publisher_id": banned if title == "Banned" else seller,
+                        "region_id": region,
+                        "status": excluded.get(title, "available"),
+                        "created_at": start + timedelta(minutes=i),
+                    }
+                    for i, title in enumerate(titles)
+                ],
+            )
+
+        async def suggestions(query):
+            response = await self.client.get(
+                "/listings/suggestions", params={"query": query}
+            )
+            self.assertEqual(response.status_code, 200)
+            return response.json()
+
+        with patch.object(semantic, "embed_query") as embed:
+            self.assertEqual(
+                await suggestions(" b "),
+                [
+                    "Black mug",
+                    "Book",
+                    "Blue chair",
+                    "E-Bike",
+                    "Wood bench",
+                    "City bike",
+                ],
+            )
+            self.assertEqual(
+                await suggestions("BIKE"), ["E-Bike", "City bike", "A bike"]
+            )
+            self.assertEqual(await suggestions("90%"), ["Rate 90%"])
+            self.assertEqual(await suggestions("90_"), ["Rate 90_"])
+            self.assertEqual(await suggestions("C++"), ["C++ notes"])
+            self.assertEqual(await suggestions(".*"), [])
+            embed.assert_not_awaited()
+
     async def test_search_api_finds_new_listing_without_an_embedding(self):
         saved = await self.creation_request(title="Python GIL", description="Quizprep")
         self.assertEqual(saved.status_code, 201)

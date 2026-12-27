@@ -2,6 +2,7 @@ import type { Listing, ListingsResponse } from "@/lib/api";
 import {
   normalizePagination,
   normalizeSearchQuery,
+  readSuggestions,
   type ListingsClient,
   type ListingsQuery,
 } from "./shared.ts";
@@ -50,6 +51,13 @@ export function createApiListingsClient(
   return {
     getListings: (pagination) => fetchListings(pagination),
     searchListings: (query, pagination) => fetchListings(pagination, query),
+    async getSuggestions(query) {
+      const keyword = normalizeSearchQuery(query);
+      if (!keyword) return [];
+      const url = new URL(listingsUrl + "/suggestions");
+      url.searchParams.set("query", keyword);
+      return readSuggestions(await request(url));
+    },
     getListing,
   };
 }
