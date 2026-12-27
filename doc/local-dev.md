@@ -211,8 +211,65 @@ The API client's `getListing(id)` makes one request to `/listings/{id}` and
 maps HTTP 404 to `undefined`, allowing the detail page to show its not-found
 state. Other HTTP errors, network failures, and invalid responses propagate to
 the error boundary. The mock client looks up the ID directly in its local
-fixtures. Keyword search remains
-on its existing local demo data; it does not filter just one backend page.
+fixtures. Search also respects the configured client.
+Only explicit mock mode searches the six local fixtures.
+
+### Listing search
+
+Use `make local`, then `make db-migrate` and (on a new local database)
+`make db-seed`. The PostgreSQL 17 image ships with pg_search and pgvector.
+Use the shared Compose configuration to preload the extensions on older PG17
+volumes too. Back up existing databases before switching images. Do not
+delete a volume to enable search. Check the current migration with
+`make db-current` (search adds revisions 0016 through 0018).
+
+Try [the search page](http://localhost:8080/search?q=chair) and
+[the JSON endpoint](http://localhost:8080/api/listings/search?query=chair&limit=20&offset=0).
+Search a unique word from a new listing and click through to its detail page.
+Edit the description, then hide the listing and verify that it disappears.
+A blank page query browses the ordinary listing feed. The API expects a
+nonblank `query` of at most 200 characters and the usual limit/offset parameters.
+
+The API ranks up to 100 keyword matches over titles and descriptions. When a
+model is configured, it also retrieves up to 100 cosine neighbors with the
+current text revision. Reciprocal rank fusion sums 1/(60 + rank) for each
+retriever. Equal scores prefer keyword order. The response has the usual
+`items`, `total`, `limit` and `offset` fields. The total counts visible candidates
+in this bounded union after deduplication, before pagination. Only available
+listings from non-banned sellers can appear.
+
+#### Optional semantic search
+
+On x86-64, start a local CPU embedding server alongside the stack after the
+database migration. The first run downloads MiniLM into a named model cache.
+There is no host port or API key for this service.
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml -f compose.search.yaml up -d --build --wait
+docker compose -f compose.yaml -f compose.local.yaml -f compose.search.yaml logs --tail=30 embeddings
+```
+
+Alternatively, set `SEARCH_EMBEDDING_BASE_URL` (including `/v1`) and
+`SEARCH_EMBEDDING_MODEL` for a trusted OpenAI-compatible service returning
+384-dimensional vectors. Pass `SEARCH_EMBEDDING_API_KEY` via the environment
+only if needed. Configured endpoints receive search terms and public listing
+text. Keep the same model for queries and listings. Changing models requires
+re-embedding the catalog, even when the vector dimension stays the same.
+
+The migration queues existing listings. PostgreSQL triggers coalesce new and
+edited text in the publishing transaction. The backend worker claims jobs
+with a lease, releases the connection while embedding, retries temporary
+failures and discards obsolete results. Hidden or banned inventory stays
+pending until visible. Without a model or during a provider outage, keyword
+search still works. Check progress in the local stack with:
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml exec postgres psql -U marketplace -d marketplace -c "SELECT count(*) AS embedded FROM listing_embeddings"
+```
+
+For a clean test run, leave model settings unset and use the database-enabled
+suite (`RUN_DATABASE_TESTS=1 make test-backend`) with `make check`.
+The database tests use isolated schemas and deterministic test vectors.
 
 To run just the backend tests from the repository root:
 

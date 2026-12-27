@@ -1,6 +1,7 @@
 import type { Listing, ListingsResponse } from "@/lib/api";
 import {
   normalizePagination,
+  normalizeSearchQuery,
   type ListingsClient,
   type ListingsQuery,
 } from "./shared.ts";
@@ -19,11 +20,14 @@ export function createApiListingsClient(
     });
   }
 
-  async function getListings(
-    query: ListingsQuery = {},
+  async function fetchListings(
+    pagination: ListingsQuery = {},
+    query = "",
   ): Promise<ListingsResponse> {
-    const { limit, offset } = normalizePagination(query);
-    const url = new URL(listingsUrl);
+    const { limit, offset } = normalizePagination(pagination);
+    const keyword = normalizeSearchQuery(query);
+    const url = new URL(keyword ? `${listingsUrl}/search` : listingsUrl);
+    if (keyword) url.searchParams.set("query", keyword);
     url.searchParams.set("limit", String(limit));
     url.searchParams.set("offset", String(offset));
     const response = await request(url);
@@ -43,5 +47,9 @@ export function createApiListingsClient(
     return parseListingResponse(await response.json(), id);
   }
 
-  return { getListings, getListing };
+  return {
+    getListings: (pagination) => fetchListings(pagination),
+    searchListings: (query, pagination) => fetchListings(pagination, query),
+    getListing,
+  };
 }

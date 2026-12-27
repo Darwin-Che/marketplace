@@ -101,6 +101,13 @@ limits ZIP suggestions. Optional `city` and `state_code` query parameters filter
 region searches by exact location before ranking and limiting results. Clearing
 the postal field keeps the city; editing the city clears the postal selection.
 
+Search uses PostgreSQL 17 with ParadeDB BM25 over listing titles and descriptions.
+`GET /api/listings/search?query=chair` returns ranked public listings. Optional
+semantic search adds pgvector cosine results through reciprocal rank fusion.
+Run `make db-migrate` after updating the database image. See
+[listing search](doc/local-dev.md#listing-search) for setup, the optional
+local model, pagination and tests.
+
 ## Page URLs
 
 The listing's **Chat with seller** button starts a conversation through

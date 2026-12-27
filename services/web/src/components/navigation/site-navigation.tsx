@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import { useUnreadChats } from "@/components/chat/unread-provider";
+import { SEARCH_QUERY_LIMIT } from "@/lib/listings/shared";
 import { cn } from "@/lib/utils";
 
 const destinations = [
@@ -41,6 +42,7 @@ function NavigationItems({
           <input
             type="search"
             name="q"
+            maxLength={SEARCH_QUERY_LIMIT}
             aria-label="Search listings"
             placeholder="Search listings"
             className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"

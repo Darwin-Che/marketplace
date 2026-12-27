@@ -18,6 +18,7 @@ from app.repositories.listings import (
     list_published_listings,
     update_listing,
 )
+from app.repositories.search import search_listings
 from app.schemas.listing import (
     CreateListing,
     EditableListing,
@@ -80,8 +81,21 @@ async def get_listings(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ListingsResponse:
-    """Return available PostgreSQL listings, newest first. Keyword search is deferred."""
+    """Return available PostgreSQL listings, newest first."""
     return await list_available_listings(session, limit, offset)
+
+
+@router.get("/search", response_model=ListingsResponse)
+async def get_search_results(
+    session: Session,
+    query: Annotated[str, Query(min_length=1, max_length=200)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ListingsResponse:
+    """Return ranked public matches. Only configured deployments use embeddings."""
+    if not query.strip() or "\x00" in query:
+        raise HTTPException(status_code=422, detail="Invalid search query")
+    return await search_listings(session, query.strip(), limit, offset)
 
 
 @router.get("/mine", response_model=ListingsResponse)

@@ -105,6 +105,26 @@ class ListingsTests(unittest.TestCase):
         self.assertEqual(self.client.get("/listings?limit=2&offset=4").status_code, 200)
         self.list_query.assert_awaited_with(self.session, 2, 4)
 
+    def test_search_precedes_id_route_and_validates_inputs(self):
+        with patch.object(listing_routes, "search_listings") as search:
+            search.return_value = ListingsResponse(items=[], total=0, limit=2, offset=4)
+            response = self.client.get(
+                "/listings/search?query=+C%2B%2B+&limit=2&offset=4"
+            )
+            self.assertEqual(response.status_code, 200)
+            search.assert_awaited_once_with(self.session, "C++", 2, 4)
+            for params in (
+                {},
+                {"query": " "},
+                {"query": "x" * 201},
+                {"query": "lamp", "limit": 101},
+                {"query": "lamp", "offset": -1},
+            ):
+                response = self.client.get("/listings/search", params=params)
+                self.assertEqual(response.status_code, 422)
+            search.assert_awaited_once()
+            self.find_query.assert_not_awaited()
+
     def test_invalid_pagination_never_queries_database(self):
         for params in (
             {"limit": 0},

@@ -912,6 +912,19 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
         async with api.app.state.sessions() as session:
             self.assertEqual(await search_bm25(session, "zorplamp"), [])
 
+    async def test_search_api_finds_new_listing_without_an_embedding(self):
+        saved = await self.creation_request(title="Python GIL", description="Quizprep")
+        self.assertEqual(saved.status_code, 201)
+        for query in ("python", "quizprep"):
+            response = await self.client.get(
+                "/listings/search", params={"query": query}
+            )
+            self.assertEqual(response.status_code, 200)
+            data = response.json()
+            self.assertIn(saved.json()["id"], [item["id"] for item in data["items"]])
+            self.assertEqual(data["limit"], 20)
+            self.assertEqual(data["offset"], 0)
+
     async def test_cosine_order_and_stale_hidden_and_banned_exclusions(self):
         first, second = self.fixtures[0].data, self.fixtures[1].data
         vector = [1.0] + [0.0] * 383

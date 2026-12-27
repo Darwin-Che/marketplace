@@ -1,5 +1,10 @@
 import type { Listing } from "@/lib/api";
-import { normalizePagination, type ListingsClient } from "./shared.ts";
+import {
+  normalizePagination,
+  normalizeSearchQuery,
+  type ListingsClient,
+  type ListingsQuery,
+} from "./shared.ts";
 
 const mockListings: Listing[] = [
   {
@@ -81,6 +86,30 @@ const mockListings: Listing[] = [
 export function createMockListingsClient(
   listings: readonly Listing[] = mockListings,
 ): ListingsClient {
+  async function filterListings(pagination: ListingsQuery = {}, query = "") {
+    const { limit, offset } = normalizePagination(pagination);
+    const keyword = normalizeSearchQuery(query).toLowerCase();
+    const matches = listings
+      .filter(
+        (listing) =>
+          listing.status === "available" &&
+          (!keyword ||
+            listing.title.toLowerCase().includes(keyword) ||
+            listing.description?.toLowerCase().includes(keyword)),
+      )
+      .sort(
+        (a, b) =>
+          Date.parse(b.created_at) - Date.parse(a.created_at) ||
+          (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+      );
+    return structuredClone({
+      items: matches.slice(offset, offset + limit),
+      total: matches.length,
+      limit,
+      offset,
+    });
+  }
+
   return {
     async getListing(id) {
       const listing = listings.find(
@@ -88,21 +117,7 @@ export function createMockListingsClient(
       );
       return listing ? structuredClone(listing) : undefined;
     },
-    async getListings(query = {}) {
-      const { limit, offset } = normalizePagination(query);
-      const available = listings
-        .filter((listing) => listing.status === "available")
-        .sort(
-          (a, b) =>
-            Date.parse(b.created_at) - Date.parse(a.created_at) ||
-            (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
-        );
-      return structuredClone({
-        items: available.slice(offset, offset + limit),
-        total: available.length,
-        limit,
-        offset,
-      });
-    },
+    getListings: (pagination) => filterListings(pagination),
+    searchListings: (query, pagination) => filterListings(pagination, query),
   };
 }
