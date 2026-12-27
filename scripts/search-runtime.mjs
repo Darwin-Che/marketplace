@@ -118,6 +118,18 @@ try {
   page.setDefaultTimeout(25000);
   const errors=[];
   page.on("pageerror", err=>errors.push(err.message.slice(0,200)));
+  page.on("request",req=>{if(req.url().includes("/search/suggestions")) console.log("Sent",req.url())});
+  page.on("response",res=>{if(res.url().includes("/search/suggestions")) console.log("Received",res.url(),res.status())});
+  page.on("requestfailed",req=>{if(req.url().includes("/search/suggestions")) console.log("Request failed",req.url(),req.failure())});
+  page.on("pageerror", err=>console.log("Page error",err.message.slice(0,200)));
+  page.on("console",msg=>{if(msg.text().startsWith("Query event")) console.log(msg.text())});
+  await page.addInitScript(()=>{
+    for (const event of ["focus","input","blur","compositionstart","compositionend"]) {
+      document.addEventListener(event,e=>{
+        if(e.target.name==="q") console.log("Query event",event,e.target.value);
+      },true);
+    }
+  });
   await page.goto(base,{waitUntil:"domcontentloaded",timeout:60000});
   const input=page.locator('header input[name="q"]');
   if (mode === "lexical") {
@@ -138,7 +150,11 @@ try {
     async function suggest(field, scope, query) {
       const pending = responseFor(query);
       await field.fill(query);
-      const response = await pending;
+      const response = await pending.catch(async (err)=>{
+        console.log("Suggestions failed for",query,await field.inputValue(),await field.getAttribute("aria-expanded"),await page.url());
+        console.log("Dropdown",await options(scope).allTextContents());
+        throw err;
+      });
       assert.equal(response.status(), 200);
       const names = await response.json();
       assert.ok(Array.isArray(names) && names.length > 0 && names.length <= 6);
@@ -162,6 +178,11 @@ try {
       assert.equal(await page.locator("#listing-query").inputValue(), title);
     }
     await hydrated();
+    const backend = await request("/listings/suggestions?query=b");
+    const proxy = await fetch(base+"/search/suggestions?q=b");
+    console.log("Checking suggestion route",proxy.status,backend);
+    assert.equal(proxy.status,200);
+    assert.deepEqual(await proxy.json(),backend);
     const suggestions=await suggest(input, "header", "b");
     check("Live suggestions for the letter b",suggestions.join(" | "));
     assert.equal(suggestions.length,6);
