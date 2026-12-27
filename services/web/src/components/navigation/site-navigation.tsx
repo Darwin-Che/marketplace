@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import { useUnreadChats } from "@/components/chat/unread-provider";
+import { ListingSearchForm } from "@/components/marketplace/listing-search-form";
 import { cn } from "@/lib/utils";
 
 const destinations = [
@@ -28,32 +29,7 @@ function NavigationItems({
 }) {
   const unread = useUnreadChats();
   return (
-    <nav
-      aria-label={mobile ? "Mobile navigation" : "Main navigation"}
-      className={mobile ? "grid grid-cols-4" : "flex items-center gap-2"}
-    >
-      {!mobile && (
-        <form
-          action="/search"
-          role="search"
-          className="mx-1 flex h-11 min-w-[140px] flex-1 items-center rounded-lg border border-transparent bg-muted pl-3 focus-within:border-ring"
-        >
-          <input
-            type="search"
-            name="q"
-            aria-label="Search listings"
-            placeholder="Search listings"
-            className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-          />
-          <button
-            type="submit"
-            aria-label="Submit search"
-            className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            <Search size={19} aria-hidden="true" />
-          </button>
-        </form>
-      )}
+    <>
       {destinations
         .filter((item) => mobile || item.href !== "/search")
         .map(({ href, label, icon: Icon, section = href }) => {
@@ -90,7 +66,7 @@ function NavigationItems({
             </Link>
           );
         })}
-    </nav>
+    </>
   );
 }
 
@@ -101,9 +77,15 @@ function ActiveNavigation({ mobile }: { mobile: boolean }) {
 
 export function SiteNavigation({ mobile = false }: { mobile?: boolean }) {
   return (
-    <Suspense fallback={<NavigationItems mobile={mobile} />}>
-      <ActiveNavigation mobile={mobile} />
-    </Suspense>
+    <nav
+      aria-label={mobile ? "Mobile navigation" : "Main navigation"}
+      className={mobile ? "grid grid-cols-4" : "flex items-center gap-2"}
+    >
+      {!mobile && <ListingSearchForm header />}
+      <Suspense fallback={<NavigationItems mobile={mobile} />}>
+        <ActiveNavigation mobile={mobile} />
+      </Suspense>
+    </nav>
   );
 }
 

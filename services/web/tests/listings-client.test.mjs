@@ -80,6 +80,7 @@ for (const source of ["api", "mock"]) {
       { offset: 0.5 },
     ]) {
       await assert.rejects(service.getListings(query), /must be/);
+      await assert.rejects(service.searchListings("bike", query), /must be/);
     }
   });
 }
@@ -301,4 +302,124 @@ test("API detail rejects malformed, mismatched, and unavailable listings", async
     fetcher: async () => new Response("not JSON"),
   });
   await assert.rejects(invalidJson.getListing("chair"), SyntaxError);
+});
+
+for (const baseUrl of [
+  "http://marketplace:8000",
+  "http://localhost:8080/api/",
+]) {
+  test(`search encodes the keyword and preserves the API base path: ${baseUrl}`, async () => {
+    const keyword = "C++ & 自行车 #1? 50%_";
+    const expected = {
+      items: [demoListings[1]],
+      total: 21,
+      limit: 20,
+      offset: 20,
+    };
+    let calls = 0;
+    const service = client({
+      source: "api",
+      baseUrl,
+      fetcher: async (url, options) => {
+        calls++;
+        assert.equal(
+          url.origin + url.pathname,
+          `${baseUrl.replace(/\/+$/, "")}/listings/search`,
+        );
+        assert.deepEqual(Object.fromEntries(url.searchParams), {
+          query: keyword,
+          limit: "20",
+          offset: "20",
+        });
+        assert.equal(url.hash, "");
+        assert.equal(options.cache, "no-store");
+        assert.ok(options.signal instanceof AbortSignal);
+        return Response.json(expected);
+      },
+    });
+    assert.deepEqual(
+      await service.searchListings(`  ${keyword}  `, { offset: 20 }),
+      expected,
+    );
+    assert.equal(calls, 1);
+  });
+}
+
+test("blank searches request the ordinary listings page", async () => {
+  const expected = await client().getListings({ limit: 2, offset: 1 });
+  const service = client({
+    source: "api",
+    fetcher: async (url) => {
+      assert.equal(
+        String(url),
+        "http://backend:8000/listings?limit=2&offset=1",
+      );
+      return Response.json(expected);
+    },
+  });
+  for (const source of [service, client()]) {
+    assert.deepEqual(
+      await source.searchListings("  \t", { limit: 2, offset: 1 }),
+      expected,
+    );
+  }
+});
+
+test("mock search matches available titles and descriptions before paging", async () => {
+  const fixtures = [
+    { ...demoListings[0], title: "Bike helmet", description: null },
+    { ...demoListings[1], description: "Used for bike photography" },
+    { ...demoListings[2], title: "Bike rack", status: "hidden" },
+    { ...demoListings[3], title: "Bike shoes", status: "sold" },
+    { ...demoListings[4], title: "Bike lock", status: "archived" },
+    { ...demoListings[5], description: null },
+  ];
+  const service = createMockListingsClient(fixtures);
+  const result = await service.searchListings("  bIkE ", {
+    limit: 1,
+    offset: 1,
+  });
+  assert.deepEqual(result, {
+    items: [fixtures[1]],
+    total: 2,
+    limit: 1,
+    offset: 1,
+  });
+  assert.deepEqual(await service.searchListings("no-match"), {
+    items: [],
+    total: 0,
+    limit: 20,
+    offset: 0,
+  });
+});
+
+test("search respects the 200 character limit before contacting the API", async () => {
+  const service = client({
+    source: "api",
+    fetcher: async () => {
+      throw new Error("Unexpected fetch");
+    },
+  });
+  for (const source of [service, client()]) {
+    await assert.rejects(source.searchListings("x".repeat(201)), /at most 200/);
+  }
+  const result = await client().searchListings("x".repeat(200));
+  assert.equal(result.total, 0);
+});
+
+test("search propagates API failures and invalid responses without mock fallback", async () => {
+  await assert.rejects(
+    client({
+      source: "api",
+      fetcher: async () => new Response(null, { status: 503 }),
+    }).searchListings("chair"),
+    /HTTP 503/,
+  );
+  await assert.rejects(
+    client({
+      source: "api",
+      fetcher: async () => Response.json({ items: [] }),
+    }).searchListings("chair"),
+    /invalid response/,
+  );
 });

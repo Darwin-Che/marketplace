@@ -26,6 +26,7 @@ from app.models.listing_creation import ListingCreation
 from app.models.listing_image import ListingImage
 from app.models.listing_logistics import ListingLogistics
 from app.models.region import Region
+from app.models.user import User
 from fakes import make_settings
 from seeds.listings import read_listings, seed_listings
 from seeds.users import read_users, seed_users
@@ -897,3 +898,61 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertLessEqual(small, 5)
         finally:
             event.remove(self.engine.sync_engine, "before_cursor_execute", record_query)
+
+    async def test_suggest_camera_by_initial_and_open_its_search_results(self):
+        response = await self.client.get("/listings/suggestions?query=v")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), ["Vintage camera"])
+        search = await self.client.get(
+            "/listings/search", params={"query": response.json()[0]}
+        )
+        self.assertEqual(search.status_code, 200)
+        self.assertEqual(search.json()["items"][0]["title"], "Vintage camera")
+
+    async def test_literal_search_suggestions_and_pagination(self):
+        seller = self.fixtures[0].data.publisher_id
+        banned = next(
+            f.data.publisher_id for f in self.fixtures if f.data.publisher_id != seller
+        )
+        async with self.engine.begin() as conn:
+            region = await conn.scalar(select(Region.id).limit(1))
+            await conn.execute(
+                update(User).where(User.id == banned).values(status="banned")
+            )
+            await conn.execute(
+                insert(Listing),
+                [
+                    {
+                        "title": title,
+                        "description": description,
+                        "publisher_id": publisher,
+                        "region_id": region,
+                        "status": status,
+                    }
+                    for title, description, publisher, status in [
+                        ("Qz%_ kit", None, seller, "available"),
+                        ("Qz%_", None, seller, "available"),
+                        ("Box", "Includes Qz%_", seller, "available"),
+                        ("Qz00", None, seller, "available"),
+                        ("Qz%_ private", None, seller, "hidden"),
+                        ("Qz%_ banned", None, banned, "available"),
+                    ]
+                ],
+            )
+
+        response = await self.client.get(
+            "/listings/suggestions", params={"query": " qZ%_ "}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertCountEqual(response.json(), ["Qz%_", "Qz%_ kit"])
+        for offset, titles in [(0, ["Qz%_", "Qz%_ kit"]), (2, ["Box"]), (4, [])]:
+            response = await self.client.get(
+                "/listings/search",
+                params={"query": "qZ%_", "limit": 2, "offset": offset},
+            )
+            self.assertEqual(response.status_code, 200)
+            page = response.json()
+            self.assertEqual(page["total"], 3)
+            self.assertEqual(page["offset"], offset)
+            self.assertEqual(page["limit"], 2)
+            self.assertEqual([item["title"] for item in page["items"]], titles)
