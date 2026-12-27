@@ -173,7 +173,7 @@ async function failure(response: Response): Promise<ProposalRequestError> {
   }
   const fallback =
     response.status === 401
-      ? "Please sign in before making or withdrawing a proposal."
+      ? "Please sign in before performing a proposal action."
       : response.status === 403
         ? "Your account cannot perform this action."
         : response.status === 404
@@ -280,4 +280,37 @@ export async function fetchListingProposals(
     throw new Error("The API returned proposals for a different listing.");
   }
   return { items, total: body.total as number };
+}
+
+export async function sellerProposalAction(
+  id: string,
+  action: "accept" | "reject",
+  key: string,
+  fetcher: typeof fetch = fetch,
+): Promise<Proposal> {
+  const response = await fetcher(
+    `/api/proposals/${encodeURIComponent(id)}/${action}`,
+    {
+      method: "POST",
+      credentials: "same-origin",
+      headers: action === "accept" ? { "Idempotency-Key": key } : {},
+    },
+  );
+  if (!response.ok) throw await failure(response);
+  const proposal = parseProposal(await response.json());
+  if (
+    proposal.id !== id ||
+    proposal.status !== (action === "accept" ? "accepted" : "rejected")
+  )
+    throw new Error("The API returned an invalid seller action response.");
+  return proposal;
+}
+
+/** Keep acceptance keys across network failures; share one submitter per mounted UI. */
+export function createSellerProposalSubmitter(fetcher: typeof fetch = fetch) {
+  const keys = new Map<string, string>();
+  return (id: string, action: "accept" | "reject") => {
+    if (!keys.has(id)) keys.set(id, crypto.randomUUID());
+    return sellerProposalAction(id, action, keys.get(id)!, fetcher);
+  };
 }

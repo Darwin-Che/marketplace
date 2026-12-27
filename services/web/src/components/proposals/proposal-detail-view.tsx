@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 import { UserAvatar } from "@/components/auth/user-avatar";
 import { ProposalListingSummary } from "@/components/proposals/proposal-listing-summary";
 import { ProposalStatusBadge } from "@/components/proposals/proposal-status-badge";
+import { SellerProposalActions } from "@/components/proposals/seller-proposal-actions";
 import { WithdrawProposalButton } from "@/components/proposals/withdraw-proposal-button";
 import {
   proposalHistory,
@@ -38,7 +39,7 @@ function LocalTime({ dateTime }: { dateTime: string }) {
 }
 
 export function ProposalDetailView({ initial }: { initial: ProposalDetail }) {
-  // Keep only the withdrawal in state: Next.js can reuse this page with newer data.
+  // Keep the completed action locally while refreshing server data.
   const [withdrawn, setWithdrawn] = useState<Proposal | null>(null);
   const proposal = { ...initial, ...withdrawn };
   const { listing, viewer } = proposal;
@@ -84,7 +85,9 @@ export function ProposalDetailView({ initial }: { initial: ProposalDetail }) {
             </div>
           )}
         </dl>
-        {/* The seller's accept and reject actions belong here too. */}
+        {viewer === "seller" && (
+          <SellerProposalActions proposal={proposal} onChanged={setWithdrawn} />
+        )}
         {viewer === "buyer" && (
           <WithdrawProposalButton
             proposal={proposal}

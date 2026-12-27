@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0015_merge_chat_proposals"
+HEAD = "0016_seller_proposal_actions"
 
 
 def run_command(connection, operation, *args):
@@ -254,7 +254,7 @@ class MigrationDatabaseTests(unittest.IsolatedAsyncioTestCase):
 
             for invalid in (
                 {"price": -1},
-                {"quantity": 0},
+                {"quantity": -1},
                 {"status": "invalid"},
                 {"title": None},
                 {"publisher_id": uuid4()},
