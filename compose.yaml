@@ -28,9 +28,11 @@ services:
     environment:
       PORT: "8000"
       PYTHONUNBUFFERED: "1"
-      SEARCH_EMBEDDING_BASE_URL: ${SEARCH_EMBEDDING_BASE_URL:-}
-      SEARCH_EMBEDDING_MODEL: ${SEARCH_EMBEDDING_MODEL:-}
+      # Explicitly empty URLs let isolated tests run without network requests.
+      SEARCH_EMBEDDING_BASE_URL: ${SEARCH_EMBEDDING_BASE_URL-http://embeddings:80/v1}
+      SEARCH_EMBEDDING_MODEL: ${SEARCH_EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
       SEARCH_EMBEDDING_API_KEY: ${SEARCH_EMBEDDING_API_KEY:-}
+      SEARCH_EMBEDDING_MIN_SIMILARITY: ${SEARCH_EMBEDDING_MIN_SIMILARITY:-0.25}
       PGHOST: postgres
       PGPORT: "5432"
       PGDATABASE: marketplace
@@ -93,6 +95,15 @@ services:
     networks:
       - edge
 
+  # Keep the API independent so BM25 works during model startup and outages.
+  embeddings:
+    build: ./services/embeddings
+    command: ["--model-id", "sentence-transformers/all-MiniLM-L6-v2", "--auto-truncate"]
+    volumes:
+      - search_models:/data
+    networks:
+      - backend
+
   postgres:
     image: paradedb/paradedb:v0.28.4-pg17
     # Existing PG17 volumes do not inherit the image's postgresql.conf.sample.
@@ -127,6 +138,7 @@ volumes:
   caddy_data:
   dozzle_data:
   postgres_data:
+  search_models:
 
 networks:
   edge:

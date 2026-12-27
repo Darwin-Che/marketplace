@@ -102,6 +102,17 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(
             patch.object(api, "create_database_engine", return_value=self.engine)
         )
+        # A configured development model must not race the test vectors or
+        # contact an external provider while seeding this isolated schema.
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                {
+                    "SEARCH_EMBEDDING_BASE_URL": "",
+                    "SEARCH_EMBEDDING_MIN_SIMILARITY": "",
+                },
+            )
+        )
         await self.enterAsyncContext(api.lifespan(api.app))
         self.client = await self.enterAsyncContext(
             AsyncClient(transport=ASGITransport(app=api.app), base_url="http://test")
@@ -932,6 +943,8 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             "Rate 90_",
             "Rate 90x",
             "C++ notes",
+            "Set [new]",
+            r"Case C:\temp",
             "Banned",
             "Behind",
             "Bought",
@@ -967,7 +980,10 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status_code, 200)
             return response.json()
 
-        with patch.object(semantic, "embed_query") as embed:
+        with (
+            patch("app.repositories.search.search_bm25") as bm25,
+            patch.object(semantic, "embed_query") as embed,
+        ):
             self.assertEqual(
                 await suggestions(" b "),
                 [
@@ -985,7 +1001,13 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await suggestions("90%"), ["Rate 90%"])
             self.assertEqual(await suggestions("90_"), ["Rate 90_"])
             self.assertEqual(await suggestions("C++"), ["C++ notes"])
+            self.assertEqual(await suggestions("blue ch"), ["Blue chair"])
+            self.assertEqual(await suggestions("["), ["Set [new]"])
+            self.assertEqual(await suggestions(r"C:\t"), [r"Case C:\temp"])
+            self.assertEqual(await suggestions("ook"), [])
+            self.assertEqual(await suggestions("b|.*"), [])
             self.assertEqual(await suggestions(".*"), [])
+            bm25.assert_not_awaited()
             embed.assert_not_awaited()
 
     async def test_search_api_finds_new_listing_without_an_embedding(self):
@@ -1001,10 +1023,62 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data["limit"], 20)
             self.assertEqual(data["offset"], 0)
 
+    async def test_cosine_floor_precedes_fusion_total_and_pagination(self):
+        # For query (1, 0), the four cosine similarities are 1, 0.6, ~0.196, 0.
+        first, second, weak, unrelated = [f.data for f in self.fixtures[:4]]
+        vectors = [
+            (first, [1, 0]),
+            (second, [3, 4]),
+            (weak, [1, 5]),
+            (unrelated, [0, 1]),
+        ]
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                text("""
+                    INSERT INTO listing_embeddings
+                        (listing_id, embedding, search_revision)
+                    VALUES (:id, CAST(CAST(:v AS text) AS public.vector), 1)
+                """),
+                [
+                    {"id": item.id, "v": json.dumps(values + [0] * 382)}
+                    for item, values in vectors
+                ],
+            )
+
+        async def page(offset, query="zzsemanticonly"):
+            response = await self.client.get(
+                "/listings/search",
+                params={"query": query, "limit": 1, "offset": offset},
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            data = response.json()
+            return data["total"], [row["id"] for row in data["items"]]
+
+        with (
+            patch.object(semantic, "embeddings_enabled", return_value=True),
+            patch.object(semantic, "embed_query", return_value=[1.0] + [0.0] * 383),
+        ):
+            self.assertEqual(await page(0), (2, [str(first.id)]))
+            self.assertEqual(await page(1), (2, [str(second.id)]))
+            self.assertEqual(await page(2), (2, []))
+            with patch.dict(os.environ, {"SEARCH_EMBEDDING_MIN_SIMILARITY": "0.8"}):
+                self.assertEqual(await page(0), (1, [str(first.id)]))
+                self.assertEqual(await page(1), (1, []))
+
+        # An exact keyword match is still eligible when all vectors are unrelated.
+        with (
+            patch.object(semantic, "embeddings_enabled", return_value=True),
+            patch.object(semantic, "embed_query", return_value=[-1.0] + [0.0] * 383),
+        ):
+            self.assertEqual(await page(0), (0, []))
+            total, ids = await page(0, "camera")
+            self.assertGreater(total, 0)
+            self.assertTrue(ids)
+
     async def test_cosine_order_and_stale_hidden_and_banned_exclusions(self):
         first, second = self.fixtures[0].data, self.fixtures[1].data
         vector = [1.0] + [0.0] * 383
-        other = [0.0, 1.0] + [0.0] * 382
+        other = [3.0, 4.0] + [0.0] * 382  # cosine similarity 0.6
         async with self.engine.begin() as conn:
             for item, values in ((first, vector), (second, other)):
                 await conn.execute(

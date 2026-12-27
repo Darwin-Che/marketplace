@@ -1,4 +1,4 @@
-"""Enable keyword and vector search on existing and new PostgreSQL 17 volumes."""
+"""Enable BM25 search on existing and new PostgreSQL 17 volumes."""
 
 from alembic import op
 
@@ -9,7 +9,6 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public")
     op.execute("CREATE EXTENSION IF NOT EXISTS pg_search")
     op.execute("""
         CREATE INDEX ix_listings_bm25 ON listings
@@ -18,5 +17,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Extensions belong to the database and can serve other schemas.
+    # The database extension can also serve other schemas.
     op.drop_index("ix_listings_bm25", table_name="listings")

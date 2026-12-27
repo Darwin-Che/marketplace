@@ -101,12 +101,12 @@ limits ZIP suggestions. Optional `city` and `state_code` query parameters filter
 region searches by exact location before ranking and limiting results. Clearing
 the postal field keeps the city; editing the city clears the postal selection.
 
-Search uses PostgreSQL 17 with ParadeDB BM25 over listing titles and descriptions.
-`GET /api/listings/search?query=chair` returns ranked public listings. Optional
-semantic search adds pgvector cosine results through reciprocal rank fusion.
-Run `make db-migrate` after updating the database image. See
-[listing search](doc/local-dev.md#listing-search) for setup, the optional
-local model, pagination and tests.
+Search ranks public listing titles and descriptions with ParadeDB BM25 on
+PostgreSQL 17. Try `GET /api/listings/search?query=chair` and
+`GET /api/listings/suggestions?query=b`. See [listing search](doc/local-dev.md#listing-search)
+for the database image change, migration and local checks. Compose starts
+MiniLM alongside the API. Search combines keyword and vector matches, and
+continues serving keywords while the model is loading or unavailable.
 
 ## Page URLs
 

@@ -2,7 +2,11 @@
 
 import { ArrowUpLeft, Search } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { readSuggestions, SEARCH_QUERY_LIMIT } from "@/lib/listings/shared";
+import {
+  readSuggestions,
+  SEARCH_QUERY_LIMIT,
+  suggestionMatch,
+} from "@/lib/listings/shared";
 
 export function ListingSearchForm({
   header = false,
@@ -156,7 +160,7 @@ export function ListingSearchForm({
           className="absolute inset-x-0 top-full z-20 mt-1.5 max-h-[min(18rem,42dvh)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1 shadow-lg"
         >
           {titles.map((title, index) => {
-            const match = title.toLowerCase().indexOf(query.toLowerCase());
+            const match = suggestionMatch(title, query);
             return (
               <li key={title} role="presentation">
                 <button
@@ -176,15 +180,15 @@ export function ListingSearchForm({
                     aria-hidden="true"
                   />
                   <span className="min-w-0 flex-1 break-words">
-                    {match < 0 ? (
+                    {match === null ? (
                       title
                     ) : (
                       <>
-                        {title.slice(0, match)}
+                        {title.slice(0, match.start)}
                         <strong className="text-primary">
-                          {title.slice(match, match + query.length)}
+                          {title.slice(match.start, match.end)}
                         </strong>
-                        {title.slice(match + query.length)}
+                        {title.slice(match.end)}
                       </>
                     )}
                   </span>

@@ -3,6 +3,7 @@ import {
   normalizePagination,
   normalizeSearchQuery,
   SUGGESTION_LIMIT,
+  suggestionMatch,
   type ListingsClient,
   type ListingsQuery,
 } from "./shared.ts";
@@ -123,13 +124,7 @@ export function createMockListingsClient(
           id,
           key: title.toLowerCase(),
         }))
-        .filter(
-          ({ key }) =>
-            key.startsWith(keyword) ||
-            Array.from(key.matchAll(/[^\p{L}\p{N}]/gu)).some((match) =>
-              key.startsWith(keyword, match.index + match[0].length),
-            ),
-        )
+        .filter(({ title }) => suggestionMatch(title, keyword) !== null)
         .sort(
           (a, b) =>
             Number(b.key.startsWith(keyword)) -

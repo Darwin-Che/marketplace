@@ -183,6 +183,9 @@ try {
     console.log("Checking suggestion route",proxy.status,backend);
     assert.equal(proxy.status,200);
     assert.deepEqual(await proxy.json(),backend);
+    const vintage = await suggest(input, "header", "v");
+    assert.deepEqual(vintage, ["Vintage camera"]);
+    check("One-letter v suggestion", vintage[0]);
     const suggestions=await suggest(input, "header", "b");
     check("Live suggestions for the letter b",suggestions.join(" | "));
     assert.equal(suggestions.length,6);
@@ -289,16 +292,34 @@ try {
     const first=page.locator("main article h2 a").first();
     assert.match(await first.innerText(), /camera/i);
     const resultIds=()=>page.locator("main article h2 a").evaluateAll(links=>links.map(link=>link.pathname.split("/").pop()));
+    // No seed title/description contains "photography". Only relevant
+    // cosine neighbors should remain after the configured similarity floor.
+    const photos = await search("photography");
+    assert.ok(photos.total > 0 && photos.total < 36);
+    assert.deepEqual(await resultIds(), ids(photos).slice(0,20));
+    check("Mobile semantic matches after the similarity cutoff", photos.total);
+
+    // The six groups have distinct titles. Use the BM25 OR operator's
+    // multi-word query to cross the 20-item boundary independent of vectors.
+    const wide = "bike bicycle chair armchair camera headphones plant monstera books novels";
+    const expected = await search(wide);
+    assert.ok(expected.total > 20 && expected.total <= 37);
+    assert.equal(expected.items.length, expected.total);
+    const searchField = page.locator("#listing-query");
+    await searchField.fill(wide);
+    await searchField.press("Enter");
+    await page.waitForURL(u=>u.pathname==="/search" && u.searchParams.get("q")===wide,{waitUntil:"domcontentloaded"});
+    await page.locator('main p[role="status"]').filter({hasText:wide}).waitFor();
     const firstPage=await resultIds();
     await page.getByRole("link",{name:"Next",exact:true}).click();
     await page.waitForURL(/page=2/,{waitUntil:"domcontentloaded"});
     await page.getByRole("link",{name:"Previous",exact:true}).waitFor();
-    assert.equal(new URL(page.url()).searchParams.get("q"),"photography");
+    assert.equal(new URL(page.url()).searchParams.get("q"),wide);
     const nextPage=await resultIds();
     assert.equal(firstPage.length,20);
-    assert.equal(nextPage.length,17);
-    assert.equal(new Set([...firstPage,...nextPage]).size,37);
-    assert.deepEqual([...firstPage,...nextPage],ids(await search("photography")));
+    assert.equal(nextPage.length,expected.total-20);
+    assert.equal(new Set([...firstPage,...nextPage]).size,expected.total);
+    assert.deepEqual([...firstPage,...nextPage],ids(expected));
     check("Mobile semantic results and non-overlapping pagination", [firstPage.length,nextPage.length]);
   }
   assert.deepEqual(errors,[]);

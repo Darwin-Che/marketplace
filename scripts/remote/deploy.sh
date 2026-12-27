@@ -33,10 +33,10 @@ start_application() {
   if deployment_changed; then
     compose up --detach --no-build --pull missing --no-deps \
       --force-recreate --remove-orphans --wait --wait-timeout 120 \
-      web marketplace caddy dozzle
+      web marketplace embeddings caddy dozzle
   else
     compose up --detach --no-build --pull missing --no-deps \
       --remove-orphans --wait --wait-timeout 120 \
-      web marketplace caddy dozzle
+      web marketplace embeddings caddy dozzle
   fi
 }

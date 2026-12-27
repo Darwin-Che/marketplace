@@ -1,6 +1,7 @@
 """Retrieve a bounded set of public listings and paginate the fused ranking."""
 
 import logging
+import re
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,23 +19,11 @@ CANDIDATES_PER_SOURCE = 100
 
 
 async def suggest_titles(session: AsyncSession, query: str) -> list[str]:
-    """Only project title strings. Typing never triggers embedding or hydration."""
+    """Return up to six distinct public titles, preferring title prefixes."""
     title = func.lower(Listing.title)
-    prefix = func.lower(query)
-    at_start = func.starts_with(title, prefix)
-    # Check word boundaries only for titles containing the literal input.
-    # Titles are at most 30 characters. No query text is interpreted as a pattern.
-    last = func.length(title) - func.length(prefix)
-    boundary = func.generate_series(1, last).column_valued("boundary")
-    at_word = (
-        select(1)
-        .where(
-            func.substr(title, boundary, 1).regexp_match("[^[:alnum:]]"),
-            func.starts_with(func.substr(title, boundary + 1), prefix),
-        )
-        .correlate(Listing)
-        .exists()
-    )
+    at_start = func.starts_with(title, func.lower(query))
+    # Only the word boundary is a pattern. Bind the escaped prefix as data.
+    pattern = r"(^|[^[:alnum:]])" + re.escape(query)
     newest = func.row_number().over(
         partition_by=title,
         order_by=(Listing.created_at.desc(), Listing.id.desc()),
@@ -47,7 +36,7 @@ async def suggest_titles(session: AsyncSession, query: str) -> list[str]:
             at_start.label("at_start"),
             newest.label("position"),
         )
-        .where(*PUBLICLY_VISIBLE, func.strpos(title, prefix) > 0, at_start | at_word)
+        .where(*PUBLICLY_VISIBLE, Listing.title.regexp_match(pattern, flags="i"))
         .subquery()
     )
     titles = await session.scalars(
@@ -66,7 +55,7 @@ async def suggest_titles(session: AsyncSession, query: str) -> list[str]:
 async def search_listings(
     session: AsyncSession, query: str, limit: int, offset: int
 ) -> ListingsResponse:
-    # The optional HTTP call takes place before acquiring a database connection.
+    # The model call takes place before acquiring a database connection.
     try:
         semantic = await search_embedding(session, query, CANDIDATES_PER_SOURCE)
     except EmbeddingError:

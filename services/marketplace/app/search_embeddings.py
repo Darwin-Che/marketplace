@@ -1,4 +1,4 @@
-"""Optional OpenAI-compatible embeddings. No endpoint is contacted by default."""
+"""OpenAI-compatible embeddings served by the bundled CPU model in Compose."""
 
 import asyncio
 import json
