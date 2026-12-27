@@ -15,7 +15,6 @@ from app.api.routes.reports import router as reports_router
 from app.api.routes.users import router as users_router
 from app.db.session import create_database_engine, create_session_factory
 from app.request_logging import RequestLatencyMiddleware
-from app.search_jobs import embedding_worker
 
 
 @asynccontextmanager
@@ -23,8 +22,7 @@ async def lifespan(app: FastAPI):
     engine = create_database_engine()
     app.state.sessions = create_session_factory(engine)
     try:
-        async with embedding_worker(engine):
-            yield
+        yield
     finally:
         await engine.dispose()
 

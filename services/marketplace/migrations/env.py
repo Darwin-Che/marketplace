@@ -15,10 +15,7 @@ target_metadata = Base.metadata
 
 
 def include_name(name, type_, parent_names):
-    # These objects use native extension types, indexes and trigger-managed
-    # SQL. Keep them under the explicit migrations that own their lifecycle.
-    if type_ == "table" and name in {"listing_embeddings", "listing_embedding_jobs"}:
-        return False
+    # The custom ParadeDB index is managed by its SQL migration.
     if type_ == "index" and parent_names["table_name"] == "listings":
         return name != "ix_listings_bm25"
     return True

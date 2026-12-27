@@ -216,12 +216,10 @@ Only explicit mock mode searches the six local fixtures.
 
 ### Listing search
 
-Use `make local`, then `make db-migrate` and (on a new local database)
-`make db-seed`. The PostgreSQL 17 image ships with pg_search and pgvector.
-Use the shared Compose configuration to preload the extensions on older PG17
-volumes too. Back up existing databases before switching images. Do not
-delete a volume to enable search. Check the current migration with
-`make db-current` (search adds revisions 0016 through 0018).
+Back up existing databases before switching from the stock PostgreSQL 17
+image to ParadeDB. Keep the existing PG17 volume. Run `make local` to start
+the updated containers, then `make db-migrate` and `make db-current`
+(revision `0016_search_bm25`). Only run `make db-seed` on a new local database.
 
 Try [the search page](http://localhost:8080/search?q=chair) and
 [the JSON endpoint](http://localhost:8080/api/listings/search?query=chair&limit=20&offset=0).
@@ -230,54 +228,17 @@ Edit the description, then hide the listing and verify that it disappears.
 A blank page query browses the ordinary listing feed. The API expects a
 nonblank `query` of at most 200 characters and the usual limit/offset parameters.
 
-The API ranks up to 100 keyword matches over titles and descriptions. When a
-model is configured, it also retrieves up to 100 cosine neighbors with the
-current text revision. Reciprocal rank fusion sums 1/(60 + rank) for each
-retriever. Equal scores prefer keyword order. The response has the usual
-`items`, `total`, `limit` and `offset` fields. The total counts visible candidates
-in this bounded union after deduplication, before pagination. Only available
-listings from non-banned sellers can appear.
+The API ranks up to 100 BM25 matches over titles and descriptions. It returns
+`items`, `total`, `limit` and `offset`. Only available listings from non-banned
+sellers can appear. The total counts visible candidates before pagination.
 
 In the desktop header or on the mobile search page, type `b` to see up to
 six distinct, publicly visible listing titles. Use the arrow keys and Enter
 to search for a suggestion, or press Escape to dismiss it. Enter without a
 selection always searches for the text you typed. Suggestions match the
-start of a title or a word, and never call the embedding provider.
+start of a title or a word, and treat punctuation literally.
 The web route `/search/suggestions?q=b` uses the configured listings client.
 The corresponding backend endpoint is `/api/listings/suggestions?query=b`.
-
-#### Optional semantic search
-
-On x86-64, start a local CPU embedding server alongside the stack after the
-database migration. The first run downloads MiniLM into a named model cache.
-There is no host port or API key for this service.
-
-```sh
-docker compose -f compose.yaml -f compose.local.yaml -f compose.search.yaml up -d --build --wait
-docker compose -f compose.yaml -f compose.local.yaml -f compose.search.yaml logs --tail=30 embeddings
-```
-
-Alternatively, set `SEARCH_EMBEDDING_BASE_URL` (including `/v1`) and
-`SEARCH_EMBEDDING_MODEL` for a trusted OpenAI-compatible service returning
-384-dimensional vectors. Pass `SEARCH_EMBEDDING_API_KEY` via the environment
-only if needed. Configured endpoints receive search terms and public listing
-text. Keep the same model for queries and listings. Changing models requires
-re-embedding the catalog, even when the vector dimension stays the same.
-
-The migration queues existing listings. PostgreSQL triggers coalesce new and
-edited text in the publishing transaction. The backend worker claims jobs
-with a lease, releases the connection while embedding, retries temporary
-failures and discards obsolete results. Hidden or banned inventory stays
-pending until visible. Without a model or during a provider outage, keyword
-search still works. Check progress in the local stack with:
-
-```sh
-docker compose -f compose.yaml -f compose.local.yaml exec postgres psql -U marketplace -d marketplace -c "SELECT count(*) AS embedded FROM listing_embeddings"
-```
-
-For a clean test run, leave model settings unset and use the database-enabled
-suite (`RUN_DATABASE_TESTS=1 make test-backend`) with `make check`.
-The database tests use isolated schemas and deterministic test vectors.
 
 To run just the backend tests from the repository root:
 

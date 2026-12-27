@@ -1,5 +1,4 @@
 import asyncio
-import json
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -10,7 +9,7 @@ from uuid import UUID, uuid4
 from alembic import command
 from alembic.config import Config
 from httpx2 import ASGITransport, AsyncClient
-from sqlalchemy import delete, event, func, insert, select, text, update
+from sqlalchemy import delete, event, func, insert, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
@@ -28,7 +27,6 @@ from app.models.listing_image import ListingImage
 from app.models.listing_logistics import ListingLogistics
 from app.models.region import Region
 from app.models.user import User
-from app.repositories import search_embedding as semantic
 from app.repositories.search_bm25 import search_bm25
 from fakes import make_settings
 from seeds.listings import read_listings, seed_listings
@@ -932,6 +930,8 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             "Rate 90_",
             "Rate 90x",
             "C++ notes",
+            "Set [new]",
+            r"Case C:\temp",
             "Banned",
             "Behind",
             "Bought",
@@ -967,7 +967,7 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status_code, 200)
             return response.json()
 
-        with patch.object(semantic, "embed_query") as embed:
+        with patch("app.repositories.search.search_bm25") as bm25:
             self.assertEqual(
                 await suggestions(" b "),
                 [
@@ -985,10 +985,15 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await suggestions("90%"), ["Rate 90%"])
             self.assertEqual(await suggestions("90_"), ["Rate 90_"])
             self.assertEqual(await suggestions("C++"), ["C++ notes"])
+            self.assertEqual(await suggestions("blue ch"), ["Blue chair"])
+            self.assertEqual(await suggestions("["), ["Set [new]"])
+            self.assertEqual(await suggestions(r"C:\t"), [r"Case C:\temp"])
+            self.assertEqual(await suggestions("ook"), [])
+            self.assertEqual(await suggestions("b|.*"), [])
             self.assertEqual(await suggestions(".*"), [])
-            embed.assert_not_awaited()
+            bm25.assert_not_awaited()
 
-    async def test_search_api_finds_new_listing_without_an_embedding(self):
+    async def test_search_api_finds_new_listing_by_title_and_description(self):
         saved = await self.creation_request(title="Python GIL", description="Quizprep")
         self.assertEqual(saved.status_code, 201)
         for query in ("python", "quizprep"):
@@ -1000,51 +1005,6 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(saved.json()["id"], [item["id"] for item in data["items"]])
             self.assertEqual(data["limit"], 20)
             self.assertEqual(data["offset"], 0)
-
-    async def test_cosine_order_and_stale_hidden_and_banned_exclusions(self):
-        first, second = self.fixtures[0].data, self.fixtures[1].data
-        vector = [1.0] + [0.0] * 383
-        other = [0.0, 1.0] + [0.0] * 382
-        async with self.engine.begin() as conn:
-            for item, values in ((first, vector), (second, other)):
-                await conn.execute(
-                    text("""
-                        INSERT INTO listing_embeddings
-                            (listing_id, embedding, search_revision)
-                        VALUES (:id, CAST(CAST(:v AS text) AS public.vector), 1)
-                    """),
-                    {"id": item.id, "v": json.dumps(values)},
-                )
-
-        async def results():
-            with (
-                patch.object(semantic, "embeddings_enabled", return_value=True),
-                patch.object(semantic, "embed_query", return_value=vector),
-            ):
-                async with api.app.state.sessions() as session:
-                    return await semantic.search_embedding(session, "furniture")
-
-        self.assertEqual(await results(), [first.id, second.id])
-        async with self.engine.begin() as conn:
-            await conn.execute(
-                update(Listing).where(Listing.id == first.id).values(search_revision=2)
-            )
-            await conn.execute(
-                update(Listing).where(Listing.id == second.id).values(status="sold")
-            )
-        self.assertEqual(await results(), [])
-        async with self.engine.begin() as conn:
-            await conn.execute(
-                update(Listing)
-                .where(Listing.id == second.id)
-                .values(status="available")
-            )
-            await conn.execute(
-                update(User)
-                .where(User.id == second.publisher_id)
-                .values(status="banned")
-            )
-        self.assertEqual(await results(), [])
 
     async def test_related_queries_do_not_grow_with_page_size(self):
         queries = []

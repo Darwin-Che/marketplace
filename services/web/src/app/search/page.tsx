@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ListingSearchForm } from "@/components/marketplace/listing-search-form";
 import { ListingGrid } from "@/components/marketplace/listing-grid";
 import { searchListings } from "@/lib/listings";
-import { SEARCH_QUERY_LIMIT } from "@/lib/listings/shared";
+import { searchQueryError } from "@/lib/listings/shared";
 
 const PAGE_SIZE = 20;
 type SearchParams = Promise<{
@@ -22,10 +22,10 @@ async function SearchContent({ searchParams }: { searchParams: SearchParams }) {
       ? parsedPage
       : 1;
   const offset = (pageNumber - 1) * PAGE_SIZE;
-  const results =
-    Array.from(query).length > SEARCH_QUERY_LIMIT
-      ? null
-      : await searchListings(query, { limit: PAGE_SIZE, offset });
+  const error = searchQueryError(query);
+  const results = error
+    ? null
+    : await searchListings(query, { limit: PAGE_SIZE, offset });
 
   function pageHref(number: number) {
     return {
@@ -36,11 +36,12 @@ async function SearchContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <ListingSearchForm key={query} initialQuery={query} />
+      <ListingSearchForm
+        key={query}
+        initialQuery={query.replaceAll("\0", "")}
+      />
       {!results ? (
-        <p role="alert">
-          Use at most {SEARCH_QUERY_LIMIT} characters in your search.
-        </p>
+        <p role="alert">{error}</p>
       ) : (
         <>
           <p role="status" className="mb-5 text-sm text-muted-foreground">

@@ -13,13 +13,19 @@ export type ListingsClient = {
   getListing: (id: string) => Promise<Listing | undefined>;
 };
 
+export function searchQueryError(query: string) {
+  if (query.includes("\0")) {
+    return "Your search contains an invalid character. Please try again.";
+  }
+  if (Array.from(query).length > SEARCH_QUERY_LIMIT) {
+    return `Search query must be at most ${SEARCH_QUERY_LIMIT} characters.`;
+  }
+}
+
 export function normalizeSearchQuery(query: string) {
   const keyword = query.trim();
-  if (Array.from(keyword).length > SEARCH_QUERY_LIMIT) {
-    throw new Error(
-      `Search query must be at most ${SEARCH_QUERY_LIMIT} characters.`,
-    );
-  }
+  const error = searchQueryError(keyword);
+  if (error) throw new Error(error);
   return keyword;
 }
 
@@ -34,6 +40,31 @@ export function normalizePagination({ limit = 20, offset = 0 }: ListingsQuery) {
 }
 
 export const SUGGESTION_LIMIT = 6;
+
+/** Return slice offsets in the original title, matching the API's word starts. */
+export function suggestionMatch(title: string, query: string) {
+  const prefix = query.trim().toLowerCase();
+  if (!prefix) return null;
+
+  let start = 0;
+  let atWordStart = true;
+  for (const character of title) {
+    if (atWordStart && title.slice(start).toLowerCase().startsWith(prefix)) {
+      // Lowercasing can expand a character (e.g. İ). Keep whole code points.
+      let end = start;
+      let remaining = prefix.length;
+      for (const original of title.slice(start)) {
+        end += original.length;
+        remaining -= original.toLowerCase().length;
+        if (remaining <= 0) break;
+      }
+      return { start, end };
+    }
+    atWordStart = /[^\p{L}\p{N}]/u.test(character);
+    start += character.length;
+  }
+  return null;
+}
 
 export async function readSuggestions(response: Response): Promise<string[]> {
   if (!response.ok) throw new Error("Could not load search suggestions.");

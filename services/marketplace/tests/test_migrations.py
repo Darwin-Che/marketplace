@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0018_search_jobs"
+HEAD = "0016_search_bm25"
 
 
 def run_command(connection, operation, *args):
@@ -87,12 +87,7 @@ class MigrationSQLTests(unittest.TestCase):
         self.assertIn("ADD COLUMN listing_context JSONB", sql)
         self.assertIn("CREATE TABLE proposal_creations", sql)
         self.assertIn("CREATE EXTENSION IF NOT EXISTS pg_search", sql)
-        self.assertIn("CREATE EXTENSION IF NOT EXISTS vector", sql)
         self.assertIn("CREATE INDEX ix_listings_bm25", sql)
-        self.assertIn("CREATE TABLE listing_embeddings", sql)
-        self.assertIn("CREATE INDEX ix_listing_embeddings_cosine", sql)
-        self.assertIn("CREATE TABLE listing_embedding_jobs", sql)
-        self.assertIn("CREATE TRIGGER listing_embedding_outbox", sql)
         self.assertIn(HEAD, sql)
 
 

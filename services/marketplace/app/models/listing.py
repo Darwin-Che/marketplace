@@ -5,7 +5,6 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -53,7 +52,6 @@ class Listing(Base):
     )
     title: Mapped[str] = mapped_column(String(30))
     description: Mapped[str | None] = mapped_column(Text)
-    search_revision: Mapped[int] = mapped_column(BigInteger, server_default=text("1"))
     price: Mapped[Decimal] = mapped_column(Numeric(12, 2), server_default=text("0"))
     quantity: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     status: Mapped[str] = mapped_column(Text, server_default="available")
