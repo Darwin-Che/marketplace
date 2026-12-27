@@ -68,23 +68,21 @@ const mockListings: Listing[] = [
       "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&w=640&q=85",
     description: "A collection of books on a shelf",
   },
-].map(
-  (listing): Listing => ({
-    ...listing,
-    status: "available",
-    images: [listing.cover_image],
-    quantity: 1,
-    logistics: [{ method: "pickup", max_distance_km: null }],
-    region: {
-      id: "new-york-10001",
-      label: "New York, NY, 10001",
-      state_code: "NY",
-      city: "New York",
-      postal_code: "10001",
-    },
-    updated_at: listing.created_at,
-  }),
-);
+].map((listing): Listing => ({
+  ...listing,
+  status: "available",
+  images: [listing.cover_image],
+  quantity: 1,
+  logistics: [{ method: "pickup", max_distance_km: null }],
+  region: {
+    id: "new-york-10001",
+    label: "New York, NY, 10001",
+    state_code: "NY",
+    city: "New York",
+    postal_code: "10001",
+  },
+  updated_at: listing.created_at,
+}));
 
 export function createMockListingsClient(
   listings: readonly Listing[] = mockListings,
