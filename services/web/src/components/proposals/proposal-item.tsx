@@ -3,26 +3,13 @@
 import Link from "next/link";
 import { UserAvatar } from "@/components/auth/user-avatar";
 import { RelativeTimeClient } from "@/components/marketplace/relative-time-client";
+import { ProposalStatusBadge } from "@/components/proposals/proposal-status-badge";
 import { WithdrawProposalButton } from "@/components/proposals/withdraw-proposal-button";
 import {
-  PROPOSAL_STATUS_LABELS,
+  formatOffer,
   type Proposal,
   type ProposalWithBuyer,
 } from "@/lib/proposals";
-import { cn } from "@/lib/utils";
-
-const STATUS_CLASSES: Record<Proposal["status"], string> = {
-  pending: "bg-secondary text-secondary-foreground",
-  accepted: "bg-primary text-primary-foreground",
-  rejected: "bg-destructive/10 text-destructive",
-  withdrawn: "bg-muted text-muted-foreground",
-  outofstock: "bg-muted text-muted-foreground",
-};
-
-const money = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-});
 
 /** One offer in a list. Sellers see who made it; buyers can withdraw it. */
 export function ProposalItem({
@@ -49,17 +36,8 @@ export function ProposalItem({
         </Link>
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p className="text-lg font-bold">
-          {money.format(Number(proposal.total_price))}
-        </p>
-        <span
-          className={cn(
-            "rounded-full px-2.5 py-0.5 text-xs font-medium",
-            STATUS_CLASSES[proposal.status],
-          )}
-        >
-          {PROPOSAL_STATUS_LABELS[proposal.status]}
-        </span>
+        <p className="text-lg font-bold">{formatOffer(proposal.total_price)}</p>
+        <ProposalStatusBadge status={proposal.status} />
         <span className="ml-auto text-xs text-muted-foreground">
           <RelativeTimeClient
             dateTime={proposal.updated_at}
@@ -76,6 +54,12 @@ export function ProposalItem({
           {proposal.comment}
         </p>
       )}
+      <Link
+        href={`/proposals/${encodeURIComponent(proposal.id)}`}
+        className="mt-2 inline-flex min-h-11 items-center rounded text-sm font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        View details
+      </Link>
       {viewer === "buyer" && (
         <WithdrawProposalButton proposal={proposal} onWithdrawn={onWithdrawn} />
       )}

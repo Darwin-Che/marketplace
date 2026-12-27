@@ -330,3 +330,41 @@ class ListingProposalsTests(unittest.IsolatedAsyncioTestCase):
                 for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
                     response = await self.get_groups(side, self.buyer, **params)
                     self.assertEqual(response.status_code, 422)
+
+    async def get_detail(self, proposal_id, user=None):
+        headers = {}
+        if user:
+            token = issue_session_token(str(user), self.settings)
+            headers["Authorization"] = f"Bearer {token}"
+        return await self.client.get(f"/proposals/{proposal_id}", headers=headers)
+
+    async def test_detail_is_the_same_offer_from_either_side(self):
+        # Both sides can still open it after the listing leaves the market.
+        async with self.engine.begin() as connection:
+            await connection.execute(update(Listing).values(status="sold"))
+        response = await self.get_detail(self.pending, self.buyer)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers["cache-control"], "private, no-store")
+        detail = response.json()
+        self.assertEqual(detail["id"], self.pending)
+        self.assertEqual(detail["comment"], "Hello")
+        self.assertEqual(detail["viewer"], "buyer")
+        self.assertEqual(detail["buyer"]["name"], "Bea Buyer")
+        self.assertEqual(detail["seller"]["id"], str(self.seller))
+        self.assertEqual(detail["listing"]["title"], "Chair")
+        self.assertEqual(detail["listing"]["status"], "sold")
+        for person in ("buyer", "seller"):
+            self.assertNotIn("email", detail[person])
+
+        from_seller = (await self.get_detail(self.pending, self.seller)).json()
+        self.assertEqual(from_seller, detail | {"viewer": "seller"})
+
+    async def test_detail_is_hidden_from_everyone_else(self):
+        outsider = await self.get_detail(self.pending, self.other)
+        unknown = await self.get_detail(uuid4(), self.buyer)
+        self.assertEqual(outsider.status_code, 404)
+        self.assertEqual(outsider.json(), unknown.json())
+        self.assertEqual((await self.get_detail(self.pending)).status_code, 401)
+        self.assertEqual(
+            (await self.get_detail("not-a-uuid", self.buyer)).status_code, 422
+        )

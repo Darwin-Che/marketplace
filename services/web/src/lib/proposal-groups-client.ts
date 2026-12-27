@@ -40,7 +40,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function isProposalListing(value: unknown): value is ProposalListing {
+export function isProposalListing(value: unknown): value is ProposalListing {
   return (
     record(value) &&
     typeof value.id === "string" &&

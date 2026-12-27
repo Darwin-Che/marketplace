@@ -34,6 +34,15 @@ export const PROPOSAL_STATUS_LABELS: Record<Proposal["status"], string> = {
   outofstock: "Out of stock",
 };
 
+const money = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+
+export function formatOffer(totalPrice: string): string {
+  return money.format(Number(totalPrice));
+}
+
 export type ProposalErrors = Partial<
   Record<"quantity" | "total_price" | "logistic_method" | "comment", string>
 >;

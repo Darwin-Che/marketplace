@@ -1,4 +1,4 @@
-"""Buyer input, shared proposal action responses, and proposal lists."""
+"""Buyer input, shared proposal action responses, and proposal reads."""
 
 from decimal import Decimal
 from typing import Literal
@@ -41,7 +41,7 @@ class ProposalsResponse(BaseModel):
 
 
 class ProposalListing(BaseModel):
-    """What a proposal list shows about the listing.
+    """What a proposal shows about its listing.
 
     A buyer keeps seeing this after the listing is hidden, sold, or archived, so
     it leaves out the details that only the seller may still read.
@@ -52,6 +52,13 @@ class ProposalListing(BaseModel):
     cover_image: str
     status: Literal["available", "hidden", "sold", "archived"]
     publisher: Publisher
+
+
+class ProposalDetail(ProposalWithBuyer):
+    listing: ProposalListing
+    seller: PublicProfile
+    # Which side the signed-in user is on, so clients know what to offer them.
+    viewer: Literal["buyer", "seller"]
 
 
 class ProposalGroup(BaseModel):

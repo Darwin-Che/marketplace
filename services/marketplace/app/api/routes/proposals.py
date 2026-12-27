@@ -1,4 +1,4 @@
-"""Authenticated proposal lists, and buyer creation and withdrawal endpoints."""
+"""Authenticated proposal reads, and buyer creation and withdrawal endpoints."""
 
 from typing import Annotated
 from uuid import UUID
@@ -13,6 +13,7 @@ from app.repositories.proposals import (
     ProposalNotFound,
     UnsupportedLogistics,
     create_proposal,
+    find_proposal,
     list_buyer_proposals,
     list_listing_proposals,
     list_seller_proposals,
@@ -20,6 +21,7 @@ from app.repositories.proposals import (
 )
 from app.schemas.proposal import (
     CreateProposal,
+    ProposalDetail,
     ProposalGroupsResponse,
     ProposalResponse,
     ProposalsResponse,
@@ -61,8 +63,8 @@ async def get_listing_proposals(
     return await list_listing_proposals(session, listing, user.id, limit, offset)
 
 
-# Keep /buyer and /seller above any GET /{proposal_id} route, which would
-# otherwise read these words as proposal IDs.
+# Keep /buyer and /seller above GET /{proposal_id}, which would otherwise read
+# these words as proposal IDs.
 @router.get("/buyer", response_model=ProposalGroupsResponse)
 async def get_buyer_proposals(
     user: CurrentUser,
@@ -87,6 +89,22 @@ async def get_seller_proposals(
     """Proposals on the signed-in user's listings; limit and offset count listings."""
     response.headers["Cache-Control"] = "private, no-store"
     return await list_seller_proposals(session, user.id, limit, offset)
+
+
+@router.get(
+    "/{proposal_id}",
+    response_model=ProposalDetail,
+    responses={404: {"description": "Unknown, or the caller is not part of it"}},
+)
+async def get_proposal(
+    proposal_id: UUID, user: CurrentUser, session: Session, response: Response
+) -> ProposalDetail:
+    """One proposal, for the buyer who made it or the seller who received it."""
+    response.headers["Cache-Control"] = "private, no-store"
+    proposal = await find_proposal(session, proposal_id, user.id)
+    if proposal is None:
+        raise HTTPException(404, "Proposal not found.")
+    return proposal
 
 
 @router.post("", response_model=ProposalResponse, status_code=201)
