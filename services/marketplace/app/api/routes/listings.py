@@ -100,7 +100,7 @@ async def get_search_results(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ListingsResponse:
-    """Return public matches ranked by BM25 relevance."""
+    """Rank public matches by BM25 and semantic relevance with keyword fallback."""
     return await search_listings(session, clean_query(query), limit, offset)
 
 

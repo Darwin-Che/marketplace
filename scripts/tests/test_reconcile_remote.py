@@ -131,7 +131,7 @@ class ReconcileTests(unittest.TestCase):
             self.assertIn(flag, commands[4]["args"])
         self.assertEqual(commands[4]["args"][commands[4]["args"].index("--pull") + 1], "never")
         self.assertIn("--force-recreate", commands[5]["args"])
-        self.assertEqual(commands[5]["args"][-4:], ["web", "marketplace", "caddy", "dozzle"])
+        self.assertEqual(commands[5]["args"][-5:], ["web", "marketplace", "embeddings", "caddy", "dozzle"])
         self.assertEqual((self.state / "deployed-sha").read_text().strip(), SHA)
         self.assertEqual((self.state / "deployed-strategy-version").read_text().strip(), "3")
         self.assertEqual((self.state / "deployed-env-sha").read_text().strip(), hashlib.sha256(self.env_file.read_bytes()).hexdigest())
@@ -151,6 +151,7 @@ class ReconcileTests(unittest.TestCase):
         commands = self.commands("docker")
         self.assertEqual([command["stage"] for command in commands], ["config", "database", "application"])
         self.assertNotIn("--force-recreate", commands[-1]["args"])
+        self.assertIn("embeddings", commands[-1]["args"])
         self.assertNotIn("reset", [command["stage"] for command in self.commands("git")])
 
     def test_environment_change_triggers_migration(self):

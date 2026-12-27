@@ -26,8 +26,8 @@ RECREATE_SERVICES := $(filter-out force-recreate,$(MAKECMDGOALS))
 ifeq ($(strip $(RECREATE_SERVICES)),)
 $(error Usage: make force-recreate <service> [service...])
 endif
-ifneq ($(filter-out web marketplace caddy dozzle postgres,$(RECREATE_SERVICES)),)
-$(error Unknown service(s): $(filter-out web marketplace caddy dozzle postgres,$(RECREATE_SERVICES)))
+ifneq ($(filter-out web marketplace caddy dozzle postgres embeddings,$(RECREATE_SERVICES)),)
+$(error Unknown service(s): $(filter-out web marketplace caddy dozzle postgres embeddings,$(RECREATE_SERVICES)))
 endif
 .PHONY: $(RECREATE_SERVICES)
 $(RECREATE_SERVICES):
@@ -150,6 +150,7 @@ test-web:
 
 test-backend:
 	$(LOCAL_COMPOSE) exec -T --user "$$(id -u):$$(id -g)" \
+	  -e SEARCH_EMBEDDING_BASE_URL= \
 	  -e RUN_DATABASE_TESTS="$${RUN_DATABASE_TESTS:-0}" \
 	  marketplace python -m unittest discover -s tests -v
 

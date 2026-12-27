@@ -219,7 +219,7 @@ Only explicit mock mode searches the six local fixtures.
 Back up existing databases before switching from the stock PostgreSQL 17
 image to ParadeDB. Keep the existing PG17 volume. Run `make local` to start
 the updated containers, then `make db-migrate` and `make db-current`
-(revision `0016_search_bm25`). Only run `make db-seed` on a new local database.
+(through `0018_search_jobs`). Only run `make db-seed` on a new local database.
 
 Try [the search page](http://localhost:8080/search?q=chair) and
 [the JSON endpoint](http://localhost:8080/api/listings/search?query=chair&limit=20&offset=0).
@@ -228,7 +228,9 @@ Edit the description, then hide the listing and verify that it disappears.
 A blank page query browses the ordinary listing feed. The API expects a
 nonblank `query` of at most 200 characters and the usual limit/offset parameters.
 
-The API ranks up to 100 BM25 matches over titles and descriptions. It returns
+The API combines up to 100 BM25 matches over titles and descriptions with
+up to 100 current vector matches. Each unique candidate gets 1/(60 + rank)
+per source, with keyword order breaking ties. The API returns
 `items`, `total`, `limit` and `offset`. Only available listings from non-banned
 sellers can appear. The total counts visible candidates before pagination.
 
@@ -239,6 +241,40 @@ selection always searches for the text you typed. Suggestions match the
 start of a title or a word, and treat punctuation literally.
 The web route `/search/suggestions?q=b` uses the configured listings client.
 The corresponding backend endpoint is `/api/listings/suggestions?query=b`.
+
+#### Semantic search
+
+`make local` now includes MiniLM. BuildKit selects the Hugging Face TEI CPU
+image for the Docker target (`cpu-1.10` on amd64, `cpu-arm64-1.10` on arm64).
+The first run downloads the model to the `search_models` volume. The model
+runs on the internal network without a published host port or an API key.
+
+Revisions `0017_search_embeddings` and `0018_search_jobs` install pgvector,
+add a 384-dimensional cosine index and queue existing listings. A database
+trigger queues changes in the publishing transaction. The worker leases
+jobs, releases the database connection during inference, retries failures and
+discards stale responses. Suggestions use titles only. Searches still use BM25
+when the model is starting or unavailable.
+
+Try `photography` after seeding and indexing the camera listings. To inspect
+model startup and indexing progress, run
+
+```sh
+docker compose -f compose.yaml -f compose.local.yaml logs --tail=30 embeddings
+docker compose -f compose.yaml -f compose.local.yaml exec postgres psql -U marketplace -d marketplace -c "SELECT count(*) FROM listing_embeddings"
+```
+
+`SEARCH_EMBEDDING_MIN_SIMILARITY` defaults to 0.25. Tune it within [0, 1]
+against representative queries. Only vector candidates below the threshold
+are excluded. An invalid threshold skips vector retrieval. Keyword matches
+remain eligible. The test suite uses an empty `SEARCH_EMBEDDING_BASE_URL`
+to keep automated tests independent of model downloads.
+
+If configuring another trusted OpenAI-compatible endpoint, set
+`SEARCH_EMBEDDING_BASE_URL` (including `/v1`), `SEARCH_EMBEDDING_MODEL` and
+an optional `SEARCH_EMBEDDING_API_KEY` via the environment. It will receive
+queries and public listing text. Keep the same 384-dimensional model for
+queries and listings. Re-embed the catalog when changing models.
 
 To run just the backend tests from the repository root:
 
