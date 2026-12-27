@@ -1,0 +1,172 @@
+// Run only on an isolated Compose stack. Never direct writes to the shared site.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { setTimeout as wait } from "node:timers/promises";
+import { chromium } from "playwright-core";
+
+const mode = process.argv[2];
+assert.ok(["lexical", "hybrid", "outage"].includes(mode));
+const base = "http://127.0.0.1:8080";
+const api = base + "/api";
+const check = (label, detail = "") => console.log("PASS", label, detail);
+async function request(path, init = {}, expected = 200) {
+  const response = await fetch(api + path, { redirect: "error", signal: AbortSignal.timeout(12000), ...init });
+  assert.equal(response.status, expected, path + " returned " + response.status);
+  return response.json();
+}
+const search = (term, limit = 100) =>
+  request("/listings/search?" + new URLSearchParams({query:term,limit:String(limit)}));
+const titles = (data) => data.items.map(x => x.title);
+const ids = (data) => data.items.map(x => x.id);
+const has = (data, id) => ids(data).includes(id);
+assert.equal((await request("/healthz")).status, "ok");
+assert.equal((await request("/auth/config")).dev_login_enabled, true);
+assert.equal((await request("/listings")).total, 36);
+check("Caddy, API and seed catalog", 36);
+
+if (mode === "outage") {
+  const t = Date.now();
+  const data = await search("camera");
+  assert.equal(data.total, 6);
+  assert.ok(titles(data).every(t => /camera/i.test(t)));
+  assert.equal((await search("photography")).total, 0);
+  check("BM25 during model outage, milliseconds for two requests", Date.now()-t);
+  process.exit(0);
+}
+
+for (const [term, relevant] of [["photography",/camera/i],["cycling",/bike|bicycle/i]]) {
+  const results = await search(term, 3);
+  console.log(mode, term, results.total, titles(results));
+  if (mode === "lexical") assert.equal(results.total, 0);
+  else {
+    assert.ok(results.items.length >= 1);
+    assert.match(results.items[0].title, relevant);
+  }
+}
+check("Search retrieval", mode);
+if (mode === "lexical") {
+  await request("/listings/search?query=%20", {}, 422);
+  await request("/listings/search?query=chair&limit=101", {}, 422);
+  await search("C++ & 50% #1");
+  assert.equal((await search("camera")).total, 6);
+  check("Blank, invalid pagination, special characters and seeded titles");
+}
+const login = await request("/auth/dev-login", {
+  method:"POST", headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({email:"search-check@example.test",name:"Search tester"})
+});
+const [region] = await request("/regions?input=Boston");
+assert.ok(region.id);
+const data = {
+  title: mode === "lexical" ? "Python GIL" : "Electric guitar",
+  description: mode === "lexical" ? "Zorplamp tutorial" : "A six string rock instrument with pickups",
+  price:"12.50", quantity:1, region_id:region.id, status:"available",
+  logistics:[{method:"pickup"}], image_ids:[]
+};
+const save = id => request("/listings"+(id ? "/"+id : ""),{
+  method:id?"PUT":"POST",
+  headers:{"Content-Type":"application/json", Authorization:"Bearer "+login.access_token,
+    "Idempotency-Key":randomUUID()},
+  body:JSON.stringify(data)
+}, id?200:201);
+const item = await save();
+assert.ok(item.id);
+const term = mode === "lexical" ? "Python" : "guitar";
+assert.equal((await search(term)).items[0].id, item.id);
+if (mode === "lexical") assert.ok(has(await search("zorplamp"), item.id));
+check("Newly published item through public search", data.title);
+
+async function waitForRevision(revision) {
+  // Use the UUID returned by the isolated API, never a user-supplied SQL expression.
+  assert.match(item.id, /^[0-9a-f-]{36}$/);
+  for(let i=0;i<35;i++){
+    const val = execFileSync("docker", ["compose","exec","-T","postgres","psql","-U","marketplace","-d","marketplace","-Atc",
+      "SELECT l.search_revision,e.search_revision FROM listings l JOIN listing_embeddings e ON e.listing_id=l.id WHERE l.id='"+item.id+"'"], {encoding:"utf8"}).trim();
+    if(val===revision+"|"+revision) {
+      check("Listing and latest embedding revisions", val);
+      return;
+    }
+    await wait(1000);
+  }
+  assert.fail("Embedding did not reach revision "+revision);
+}
+if (mode === "hybrid") await waitForRevision(1);
+
+const browser=await chromium.launch({channel:"chrome",headless:true});
+try {
+  const page=await browser.newPage({viewport:{width:1440,height:960}});
+  page.setDefaultTimeout(25000);
+  const errors=[];
+  page.on("pageerror", err=>errors.push(err.message.slice(0,200)));
+  await page.goto(base,{waitUntil:"domcontentloaded",timeout:60000});
+  const input=page.locator('header input[name="q"]');
+  await input.fill(term);
+  await input.press("Enter");
+  const link=page.locator('main a[href="/listings/'+item.id+'"]');
+  await link.waitFor();
+  assert.equal((await link.textContent()).trim(),data.title);
+  await link.click();
+  await page.locator("main h1").filter({hasText:data.title}).waitFor();
+  assert.equal(new URL(page.url()).pathname,"/listings/"+item.id);
+  check("Chrome desktop search box, result and detail navigation");
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('nav[aria-label="Mobile navigation"] a[href="/search"]').click();
+  await page.locator("#listing-query").waitFor();
+  if (mode === "lexical") {
+    await page.locator("#listing-query").fill("nonesuchqwerty");
+    await page.locator("#listing-query").press("Enter");
+    await page.getByRole("heading",{name:"No listings found"}).waitFor();
+    check("Mobile empty state");
+  } else {
+    await page.locator("#listing-query").fill("photography");
+    await page.locator("#listing-query").press("Enter");
+    await page.waitForURL(/q=photography/);
+    await page.locator('main p[role="status"]').filter({hasText:"photography"}).waitFor();
+    const first=page.locator("main article h2 a").first();
+    assert.match(await first.innerText(), /camera/i);
+    const firstPage=await page.locator("main article h2 a").allTextContents();
+    await page.getByRole("link",{name:"Next",exact:true}).click();
+    await page.waitForURL(/page=2/);
+    await page.getByRole("link",{name:"Previous",exact:true}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("q"),"photography");
+    const nextPage=await page.locator("main article h2 a").allTextContents();
+    assert.equal(firstPage.length,20);
+    assert.ok(nextPage.length>0);
+    assert.ok(!nextPage.some(title=>firstPage.includes(title)));
+    check("Mobile semantic results and non-overlapping pagination", [firstPage.length,nextPage.length]);
+  }
+  assert.deepEqual(errors,[]);
+} finally {
+  await browser.close();
+}
+if (mode==="lexical") {
+  data.title="Newtitleforsale";
+  data.description="Updated description";
+  await save(item.id);
+  assert.equal((await search("Python")).total,0);
+  assert.equal((await search("zorplamp")).total,0);
+  assert.ok(has(await search("newtitleforsale"),item.id));
+  check("Edits replace both old title and old description");
+} else {
+  data.title="Portable air conditioner";
+  data.description="Compact cooling system for a hot room";
+  await save(item.id);
+  data.title="Snowboard";
+  data.description="Winter sports equipment to ride down a snowy mountain";
+  await save(item.id);
+  await waitForRevision(3);
+  const hits = await search("skiing",3);
+  console.log("After rapid edits, skiing:", titles(hits));
+  assert.ok(has(hits,item.id));
+  assert.equal((await search("snowboard")).items[0].id,item.id);
+  check("Coalesced updates and fused ranking");
+}
+for (const status of ["hidden","sold","archived"]) {
+  data.status=status;
+  await save(item.id);
+  assert.ok(!has(await search(data.title),item.id));
+  await request("/listings/"+item.id,{},404);
+  check("No public search or detail exposure", status);
+}
+console.log("VERIFIED",mode);

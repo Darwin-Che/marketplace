@@ -1,0 +1,88 @@
+name: Search runtime verification
+
+on:
+  push:
+    branches: [test/search-runtime]
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      COMPOSE_PROJECT_NAME: searchqa
+      COMPOSE_FILE: compose.yaml:compose.local.yaml
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the production Next.js image
+        id: prod
+        continue-on-error: true
+        run: docker compose -f compose.yaml build web
+      - name: Start a fresh isolated database, FastAPI and the Caddy gateway
+        run: |
+          docker compose up -d --build --wait postgres marketplace caddy
+          docker compose exec -T marketplace python -m alembic upgrade head
+          docker compose exec -T marketplace python -m alembic current
+          for table in regions users listings; do
+            docker compose exec -T marketplace python -m "seeds.$table"
+          done
+          docker compose exec -T postgres psql -U marketplace -d marketplace -c "SELECT extname,extversion FROM pg_extension WHERE extname IN ('pg_search','vector');"
+      - name: Start production frontend or report development fallback
+        env:
+          PRODUCTION: ${{ steps.prod.outcome }}
+        run: |
+          if [ "$PRODUCTION" = success ]; then
+            docker compose -f compose.yaml up -d --no-build --wait --wait-timeout 100 web
+          else
+            echo "::warning::Production build failed. Continuing with the development frontend."
+            docker compose up -d --build --wait --wait-timeout 120 web
+          fi
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund --ignore-scripts playwright-core@1.57.0
+          cp scripts/search-runtime.mjs "$RUNNER_TEMP/browser/"
+          google-chrome --version
+      - name: Publish, query, edit and hide via the gateway and Chrome
+        run: node "$RUNNER_TEMP/browser/search-runtime.mjs" lexical
+      - name: Load the actual CPU model and verify its output
+        if: ${{ !cancelled() && steps.prod.outcome != 'skipped' }}
+        env:
+          COMPOSE_FILE: compose.yaml:compose.local.yaml:compose.search.yaml
+        run: |
+          docker compose up -d embeddings
+          for i in {1..60}; do
+            if docker compose exec -T marketplace python -c "import urllib.request; assert urllib.request.urlopen('http://embeddings/health',timeout=3).status == 200" 2>/dev/null; then break; fi
+            sleep 3
+          done
+          docker compose up -d --no-build --wait marketplace
+          docker compose exec -T marketplace python -c "import asyncio; from app.search_embeddings import embed_query; vector=asyncio.run(embed_query('cycling')); print('Model response dimensions:', len(vector)); assert len(vector)==384"
+      - name: Verify asynchronous backfill, cosine retrieval, RRF, pagination and edits
+        env:
+          COMPOSE_FILE: compose.yaml:compose.local.yaml:compose.search.yaml
+        run: |
+          for i in {1..60}; do
+            counts=$(docker compose exec -T postgres psql -U marketplace -d marketplace -Atc "SELECT count(*),count(e.listing_id) FROM listings l LEFT JOIN listing_embeddings e ON e.listing_id=l.id AND e.search_revision=l.search_revision WHERE l.status='available'")
+            echo "Visible listings | current vectors = $counts"
+            if [ "$counts" = '36|36' ]; then break; fi
+            sleep 2
+          done
+          test "$counts" = '36|36'
+          node "$RUNNER_TEMP/browser/search-runtime.mjs" hybrid
+      - name: Test keyword fallback during an actual model outage
+        env:
+          COMPOSE_FILE: compose.yaml:compose.local.yaml:compose.search.yaml
+        run: |
+          docker compose stop embeddings
+          node "$RUNNER_TEMP/browser/search-runtime.mjs" outage
+      - name: Require a successful production build
+        if: ${{ steps.prod.outcome != 'success' }}
+        run: exit 1
+      - name: Diagnose failed services
+        if: failure()
+        env:
+          COMPOSE_FILE: compose.yaml:compose.local.yaml:compose.search.yaml
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 30 embeddings web marketplace postgres
