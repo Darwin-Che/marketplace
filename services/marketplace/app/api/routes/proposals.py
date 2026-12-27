@@ -17,6 +17,7 @@ from app.repositories.proposals import (
     list_buyer_proposals,
     list_listing_proposals,
     list_seller_proposals,
+    seller_proposal_action,
     withdraw_proposal,
 )
 from app.schemas.proposal import (
@@ -134,5 +135,33 @@ async def post_withdraw_proposal(
     response.headers["Cache-Control"] = "private, no-store"
     try:
         return await withdraw_proposal(session, proposal_id, user.id)
+    except (ProposalNotFound, ProposalConflict) as error:
+        raise action_error(error) from None
+
+
+@router.post("/{proposal_id}/accept", response_model=ProposalResponse)
+async def post_accept_proposal(
+    proposal_id: UUID,
+    user: CurrentUser,
+    session: Session,
+    response: Response,
+    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> ProposalResponse:
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return await seller_proposal_action(
+            session, proposal_id, user.id, "accept", idempotency_key
+        )
+    except (ProposalNotFound, ProposalConflict) as error:
+        raise action_error(error) from None
+
+
+@router.post("/{proposal_id}/reject", response_model=ProposalResponse)
+async def post_reject_proposal(
+    proposal_id: UUID, user: CurrentUser, session: Session, response: Response
+) -> ProposalResponse:
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return await seller_proposal_action(session, proposal_id, user.id, "reject")
     except (ProposalNotFound, ProposalConflict) as error:
         raise action_error(error) from None

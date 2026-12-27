@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0016_search_bm25"
+HEAD = "0017_merge_seller_search"
 
 
 def run_command(connection, operation, *args):
@@ -127,8 +127,13 @@ class MigrationDatabaseTests(unittest.IsolatedAsyncioTestCase):
         async with self.admin.begin() as connection:
             await connection.execute(DropSchema(self.schema, cascade=True))
 
-    async def test_merge_upgrades_either_deployed_branch(self):
-        for branch in ("0014_conversation_listing", "0014_proposal_creations"):
+    async def test_merge_upgrades_each_deployed_branch(self):
+        for branch in (
+            "0014_conversation_listing",
+            "0014_proposal_creations",
+            "0016_seller_proposal_actions",
+            "0016_search_bm25",
+        ):
             with self.subTest(branch=branch):
                 async with self.engine.connect() as connection:
                     await connection.run_sync(run_command, command.upgrade, branch)
@@ -143,6 +148,12 @@ class MigrationDatabaseTests(unittest.IsolatedAsyncioTestCase):
                         .all()
                     )
                     self.assertEqual(revisions, [HEAD])
+                    for relation in ("proposal_acceptances", "ix_listings_bm25"):
+                        self.assertIsNotNone(
+                            await connection.scalar(
+                                text("SELECT to_regclass(:name)"), {"name": relation}
+                            )
+                        )
                     self.assertIsNotNone(
                         await connection.scalar(
                             text("SELECT to_regclass('proposal_creations')")
@@ -256,7 +267,7 @@ class MigrationDatabaseTests(unittest.IsolatedAsyncioTestCase):
 
             for invalid in (
                 {"price": -1},
-                {"quantity": 0},
+                {"quantity": -1},
                 {"status": "invalid"},
                 {"title": None},
                 {"publisher_id": uuid4()},

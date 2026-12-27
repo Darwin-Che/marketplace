@@ -15,6 +15,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.models.listing import Listing
 from app.models.listing_logistics import ListingLogistics
 from app.models.proposal import Proposal
+from app.models.proposal_acceptance import ProposalAcceptance
 from app.models.proposal_creation import ProposalCreation
 from app.models.user import User
 from app.repositories.users import public_profile
@@ -313,3 +314,93 @@ def proposal_listing(listing: Listing) -> ProposalListing:
         status=listing.status,
         publisher={"id": str(listing.publisher.id), "name": listing.publisher.username},
     )
+
+
+async def seller_proposal_action(
+    session: AsyncSession,
+    proposal_id: UUID,
+    seller_id: UUID,
+    action: str,
+    key: UUID | None = None,
+) -> ProposalResponse:
+    # Do not expose other sellers' proposal IDs, and do not lock the proposal first.
+    listing_id = await session.scalar(
+        select(Proposal.listing_id)
+        .join(Listing, Listing.id == Proposal.listing_id)
+        .where(Proposal.id == proposal_id, Listing.publisher_id == seller_id)
+    )
+    if listing_id is None:
+        raise ProposalNotFound()
+    if action == "accept":
+        reserved = await session.scalar(
+            insert(ProposalAcceptance)
+            .values(seller_id=seller_id, idempotency_key=key, proposal_id=proposal_id)
+            .on_conflict_do_nothing()
+            .returning(ProposalAcceptance.idempotency_key)
+        )
+        if reserved is None:
+            previous = await session.get(ProposalAcceptance, (seller_id, key))
+            if previous.proposal_id != proposal_id:
+                raise ProposalConflict(
+                    "This acceptance key was used for another proposal."
+                )
+            return ProposalResponse.model_validate(previous.response)
+    listing = await session.scalar(
+        select(Listing)
+        .where(Listing.id == listing_id, Listing.publisher_id == seller_id)
+        .with_for_update()
+    )
+    if listing is None:
+        raise ProposalNotFound()
+    proposal = await session.scalar(
+        select(Proposal).where(Proposal.id == proposal_id).with_for_update()
+    )
+    if action == "reject" and proposal.status == "rejected":
+        response = proposal_response(proposal)
+        await session.commit()
+        return response
+    if proposal.status != "pending":
+        raise ProposalConflict(
+            "Only a pending proposal can be "
+            + ("accepted." if action == "accept" else "rejected.")
+        )
+    now = datetime.now(timezone.utc)
+    if action == "accept":
+        buyer = await session.get(User, proposal.buyer_id)
+        if buyer is None or buyer.status == "banned":
+            raise ProposalConflict("This buyer cannot complete a transaction.")
+        if listing.status != "available" or listing.quantity < proposal.quantity:
+            raise ProposalConflict("This listing no longer has enough available stock.")
+        listing.quantity -= proposal.quantity
+        listing.updated_at = now
+        if listing.quantity == 0:
+            listing.status = "sold"
+        proposal.status = "accepted"
+    else:
+        proposal.status = "rejected"
+    proposal.updated_at = now
+    await session.flush()
+    if action == "accept":
+        # Creation/withdrawal also lock this listing first. No concurrent new
+        # proposal can slip past the stock recheck (phantoms), or invert locks.
+        await session.execute(
+            update(Proposal)
+            .where(
+                Proposal.listing_id == listing_id,
+                Proposal.status == "pending",
+                Proposal.quantity > listing.quantity,
+            )
+            .values(status="outofstock", updated_at=now)
+        )
+    response = proposal_response(proposal)
+    if action == "accept":
+        await session.execute(
+            update(ProposalAcceptance)
+            .where(
+                ProposalAcceptance.seller_id == seller_id,
+                ProposalAcceptance.idempotency_key == key,
+            )
+            .values(response=response.model_dump(mode="json"))
+        )
+    await session.commit()
+    return response
