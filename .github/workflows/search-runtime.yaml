@@ -18,18 +18,34 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 12
       - name: Build the production Next.js image
         id: prod
         continue-on-error: true
         run: docker compose -f compose.yaml build web
-      - name: Start a fresh isolated database, FastAPI and the Caddy gateway
+      - name: Initialize a populated PostgreSQL 17 volume with the pre-search application
         run: |
-          docker compose up -d --build --wait postgres marketplace caddy
+          mkdir -p "$RUNNER_TEMP/base-stack"
+          git archive 0f198f3946802901be2a2f7d440aecc18760303e | tar -x -C "$RUNNER_TEMP/base-stack"
+          cd "$RUNNER_TEMP/base-stack"
+          docker compose up -d --build --wait --wait-timeout 120 postgres marketplace
           docker compose exec -T marketplace python -m alembic upgrade head
           docker compose exec -T marketplace python -m alembic current
           for table in regions users listings; do
             docker compose exec -T marketplace python -m "seeds.$table"
           done
+          docker compose exec -T postgres psql -U marketplace -d marketplace -Atc "SELECT to_jsonb(l) FROM listings l ORDER BY id" > "$RUNNER_TEMP/original-listings"
+          test "$(wc -l < "$RUNNER_TEMP/original-listings")" -eq 36
+          docker compose stop marketplace postgres
+      - name: Migrate the same database to Search and compare every original listing field
+        run: |
+          docker compose up -d --build --wait --wait-timeout 120 postgres marketplace caddy
+          docker compose exec -T marketplace python -m alembic upgrade head
+          docker compose exec -T marketplace python -m alembic current
+          docker compose exec -T postgres psql -U marketplace -d marketplace -Atc "SELECT to_jsonb(l) - 'search_revision' FROM listings l ORDER BY id" > "$RUNNER_TEMP/migrated-listings"
+          cmp "$RUNNER_TEMP/original-listings" "$RUNNER_TEMP/migrated-listings"
+          test "$(docker compose exec -T postgres psql -U marketplace -d marketplace -Atc "SELECT count(*) FROM listing_embedding_jobs WHERE job_status='pending'")" -eq 36
+          echo "PASS All 36 pre-migration listings preserved and queued"
           docker compose exec -T postgres psql -U marketplace -d marketplace -c "SELECT extname,extversion FROM pg_extension WHERE extname IN ('pg_search','vector');"
       - name: Start production frontend or report development fallback
         env:
@@ -47,7 +63,6 @@ jobs:
       - name: Publish, query, edit and hide via the gateway and Chrome
         run: node "$RUNNER_TEMP/browser/search-runtime.mjs" lexical
       - name: Load the actual CPU model and verify its output
-        if: ${{ !cancelled() && steps.prod.outcome != 'skipped' }}
         env:
           COMPOSE_FILE: compose.yaml:compose.local.yaml:compose.search.yaml
         run: |
@@ -76,6 +91,12 @@ jobs:
         run: |
           docker compose stop embeddings
           node "$RUNNER_TEMP/browser/search-runtime.mjs" outage
+      - name: Recover pending work after restarting the model
+        env:
+          COMPOSE_FILE: compose.yaml:compose.local.yaml:compose.search.yaml
+        run: |
+          docker compose start embeddings
+          node "$RUNNER_TEMP/browser/search-runtime.mjs" recovery
       - name: Require a successful production build
         if: ${{ steps.prod.outcome != 'success' }}
         run: exit 1

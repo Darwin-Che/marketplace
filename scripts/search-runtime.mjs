@@ -6,7 +6,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright-core";
 
 const mode = process.argv[2];
-assert.ok(["lexical", "hybrid", "outage"].includes(mode));
+assert.ok(["lexical", "hybrid", "outage", "recovery"].includes(mode));
 const base = "http://127.0.0.1:8080";
 const api = base + "/api";
 const check = (label, detail = "") => console.log("PASS", label, detail);
@@ -22,6 +22,15 @@ const ids = (data) => data.items.map(x => x.id);
 const has = (data, id) => ids(data).includes(id);
 assert.equal((await request("/healthz")).status, "ok");
 assert.equal((await request("/auth/config")).dev_login_enabled, true);
+if (mode === "recovery") {
+  assert.equal((await request("/listings")).total,37);
+  const id=(await search("violin")).items[0].id;
+  await waitForRevision(1,id);
+  const result=await search("orchestra",3);
+  assert.ok(has(result,id));
+  check("Outage publication reindexed automatically on recovery",titles(result));
+  process.exit(0);
+}
 assert.equal((await request("/listings")).total, 36);
 check("Caddy, API and seed catalog", 36);
 
@@ -32,19 +41,20 @@ if (mode === "outage") {
   assert.ok(titles(data).every(t => /camera/i.test(t)));
   assert.equal((await search("photography")).total, 0);
   check("BM25 during model outage, milliseconds for two requests", Date.now()-t);
-  process.exit(0);
 }
 
-for (const [term, relevant] of [["photography",/camera/i],["cycling",/bike|bicycle/i]]) {
-  const results = await search(term, 3);
-  console.log(mode, term, results.total, titles(results));
-  if (mode === "lexical") assert.equal(results.total, 0);
-  else {
-    assert.ok(results.items.length >= 1);
-    assert.match(results.items[0].title, relevant);
+if (mode!=="outage") {
+  for (const [term, relevant] of [["photography",/camera/i],["cycling",/bike|bicycle/i]]) {
+    const results = await search(term, 3);
+    console.log(mode, term, results.total, titles(results));
+    if (mode === "lexical") assert.equal(results.total, 0);
+    else {
+      assert.ok(results.items.length >= 1);
+      assert.match(results.items[0].title, relevant);
+    }
   }
+  check("Search retrieval", mode);
 }
-check("Search retrieval", mode);
 if (mode === "lexical") {
   await request("/listings/search?query=%20", {}, 422);
   await request("/listings/search?query=chair&limit=101", {}, 422);
@@ -70,19 +80,28 @@ const save = id => request("/listings"+(id ? "/"+id : ""),{
     "Idempotency-Key":randomUUID()},
   body:JSON.stringify(data)
 }, id?200:201);
+if (mode==="outage") {
+  data.title="Violin";
+  data.description="A classical string instrument played with a bow";
+}
 const item = await save();
 assert.ok(item.id);
+if (mode==="outage") {
+  assert.equal((await search("violin")).items[0].id,item.id);
+  check("New listings searchable while embeddings are offline");
+  process.exit(0);
+}
 const term = mode === "lexical" ? "Python" : "guitar";
 assert.equal((await search(term)).items[0].id, item.id);
 if (mode === "lexical") assert.ok(has(await search("zorplamp"), item.id));
 check("Newly published item through public search", data.title);
 
-async function waitForRevision(revision) {
+async function waitForRevision(revision,id=item.id) {
   // Use the UUID returned by the isolated API, never a user-supplied SQL expression.
-  assert.match(item.id, /^[0-9a-f-]{36}$/);
-  for(let i=0;i<35;i++){
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  for(let i=0;i<60;i++){
     const val = execFileSync("docker", ["compose","exec","-T","postgres","psql","-U","marketplace","-d","marketplace","-Atc",
-      "SELECT l.search_revision,e.search_revision FROM listings l JOIN listing_embeddings e ON e.listing_id=l.id WHERE l.id='"+item.id+"'"], {encoding:"utf8"}).trim();
+      "SELECT l.search_revision,e.search_revision FROM listings l JOIN listing_embeddings e ON e.listing_id=l.id WHERE l.id='"+id+"'"], {encoding:"utf8"}).trim();
     if(val===revision+"|"+revision) {
       check("Listing and latest embedding revisions", val);
       return;
@@ -103,6 +122,8 @@ try {
   const input=page.locator('header input[name="q"]');
   await input.fill(term);
   await input.press("Enter");
+  await page.waitForURL(u=>u.pathname==="/search" && u.searchParams.get("q")===term,{waitUntil:"domcontentloaded"});
+  await page.locator('main p[role="status"]').filter({hasText:term}).waitFor();
   const link=page.locator('main a[href="/listings/'+item.id+'"]');
   await link.waitFor();
   assert.equal((await link.textContent()).trim(),data.title);
@@ -121,19 +142,21 @@ try {
   } else {
     await page.locator("#listing-query").fill("photography");
     await page.locator("#listing-query").press("Enter");
-    await page.waitForURL(/q=photography/);
+    await page.waitForURL(/q=photography/,{waitUntil:"domcontentloaded"});
     await page.locator('main p[role="status"]').filter({hasText:"photography"}).waitFor();
     const first=page.locator("main article h2 a").first();
     assert.match(await first.innerText(), /camera/i);
-    const firstPage=await page.locator("main article h2 a").allTextContents();
+    const resultIds=()=>page.locator("main article h2 a").evaluateAll(links=>links.map(link=>link.pathname.split("/").pop()));
+    const firstPage=await resultIds();
     await page.getByRole("link",{name:"Next",exact:true}).click();
-    await page.waitForURL(/page=2/);
+    await page.waitForURL(/page=2/,{waitUntil:"domcontentloaded"});
     await page.getByRole("link",{name:"Previous",exact:true}).waitFor();
     assert.equal(new URL(page.url()).searchParams.get("q"),"photography");
-    const nextPage=await page.locator("main article h2 a").allTextContents();
+    const nextPage=await resultIds();
     assert.equal(firstPage.length,20);
-    assert.ok(nextPage.length>0);
-    assert.ok(!nextPage.some(title=>firstPage.includes(title)));
+    assert.equal(nextPage.length,17);
+    assert.equal(new Set([...firstPage,...nextPage]).size,37);
+    assert.deepEqual([...firstPage,...nextPage],ids(await search("photography")));
     check("Mobile semantic results and non-overlapping pagination", [firstPage.length,nextPage.length]);
   }
   assert.deepEqual(errors,[]);
@@ -164,7 +187,9 @@ if (mode==="lexical") {
 }
 for (const status of ["hidden","sold","archived"]) {
   data.status=status;
-  await save(item.id);
+  const updated=await save(item.id);
+  assert.equal(updated.id,item.id);
+  assert.equal(updated.status,status);
   assert.ok(!has(await search(data.title),item.id));
   await request("/listings/"+item.id,{},404);
   check("No public search or detail exposure", status);
