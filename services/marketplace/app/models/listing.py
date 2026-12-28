@@ -31,7 +31,7 @@ class Listing(Base):
     __tablename__ = "listings"
     __table_args__ = (
         CheckConstraint("price >= 0", name="ck_listings_price_nonnegative"),
-        CheckConstraint("quantity >= 1", name="ck_listings_quantity_positive"),
+        CheckConstraint("quantity >= 0", name="ck_listings_quantity_positive"),
         CheckConstraint(
             "status IN ('available', 'hidden', 'sold', 'archived')",
             name="ck_listings_status",
