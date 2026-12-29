@@ -151,6 +151,7 @@ async def send_message(
             conversation.user_low_id,
             conversation.user_high_id,
             result,
+            session=session,
         )
     except Exception:
         logger.exception(f"[SOCKET] Failed to broadcast msg {result.id}")

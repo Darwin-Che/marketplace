@@ -3,9 +3,12 @@ from uuid import UUID
 
 import socketio
 from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import current_user, get_auth_settings
 from app.auth_tokens import SESSION_COOKIE
+from app.models.user import User
 from app.schemas.conversation import MessageResponse
 
 sio = socketio.AsyncServer(async_mode="asgi")
@@ -56,10 +59,21 @@ async def broadcast_message(
     user_low_id: UUID,
     user_high_id: UUID,
     message: MessageResponse,
+    *,
+    session: AsyncSession,
 ):
+    # Room membership can outlive a ban. Read both current statuses in one query.
+    participants = (user_low_id, user_high_id)
+    active_ids = set(
+        await session.scalars(
+            select(User.id).where(User.id.in_(participants), User.status == "active")
+        )
+    )
     payload = message.model_dump(mode="json")
 
-    for user_id in (user_low_id, user_high_id):
+    for user_id in participants:
+        if user_id not in active_ids:
+            continue
         await sio.emit(
             "message.created",
             payload,
