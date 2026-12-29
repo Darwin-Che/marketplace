@@ -1,64 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
 import { ChevronRight, MessageCircle } from "lucide-react";
 import { UserAvatar } from "@/components/auth/user-avatar";
-import { fetchCurrentUser } from "@/lib/auth/client";
+import { refreshInbox, useInbox } from "./unread-provider";
 import { goToSignIn } from "@/lib/auth/use-current-user";
-import {
-  ConversationRequestError,
-  fetchConversations,
-  type ConversationSummary,
-} from "@/lib/conversations-client";
 
 export function ChatCenter() {
-  const [chats, setChats] = useState<ConversationSummary[]>([]);
-  const [userId, setUserId] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-
+  const { chats, userId, loading, error } = useInbox();
   useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      let repeat = true;
-      try {
-        const user = await fetchCurrentUser();
-        if (!active) return;
-        if (!user) {
-          repeat = false;
-          goToSignIn();
-          return;
-        }
-        const result = await fetchConversations();
-        if (!active) return;
-        setUserId(user.id);
-        setChats(result);
-        setError("");
-      } catch (e) {
-        if (!active) return;
-        if (e instanceof ConversationRequestError && e.status === 401) {
-          repeat = false;
-          goToSignIn();
-          return;
-        }
-        setError("Your chats couldn’t be refreshed. Please try again.");
-      } finally {
-        if (active) {
-          setLoading(false);
-          if (repeat) timer = setTimeout(refresh, 10000);
-        }
-      }
-    }
-    void refresh();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [attempt]);
-
+    if (!loading && !userId) goToSignIn();
+  }, [loading, userId]);
+  useEffect(() => {
+    refreshInbox();
+  }, []);
   return (
     <section aria-labelledby="chat-center-title" className="mx-auto max-w-3xl">
       <div className="mb-8 flex items-center gap-4">
@@ -85,7 +41,7 @@ export function ChatCenter() {
           <p>{error}</p>
           <button
             type="button"
-            onClick={() => setAttempt((a) => a + 1)}
+            onClick={refreshInbox}
             className="mt-2 min-h-11 font-semibold text-primary"
           >
             Try again
