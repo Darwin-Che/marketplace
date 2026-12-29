@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 
+import socketio
 from fastapi import FastAPI
 
 from app.api.routes.assets import router as assets_router
@@ -15,6 +16,7 @@ from app.api.routes.reports import router as reports_router
 from app.api.routes.users import router as users_router
 from app.db.session import create_database_engine, create_session_factory
 from app.request_logging import RequestLatencyMiddleware
+from app.socket_server import sio
 
 
 @asynccontextmanager
@@ -44,3 +46,7 @@ app.include_router(regions_router)
 app.include_router(reports_router)
 app.include_router(proposals_router)
 app.include_router(conversations_router)
+
+# chatroom-websocket
+socket_app = socketio.ASGIApp(sio, socketio_path=None)
+app.mount("/conversations/socket.io", socket_app)

@@ -19,6 +19,12 @@ import {
 } from "@/lib/conversations-client";
 import { goToSignIn } from "@/lib/auth/use-current-user";
 
+import {
+  chatSocket,
+  conversationStream,
+  mergeMessages as merge,
+} from "@/lib/chat-socket";
+
 type Props = {
   conversationId: string;
   userId: string;
@@ -29,11 +35,6 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
-function merge(current: ChatMessage[], incoming: ChatMessage[]) {
-  const map = new Map(current.map((m) => [m.id, m]));
-  incoming.forEach((m) => map.set(m.id, m));
-  return [...map.values()].sort((a, b) => a.seq - b.seq);
-}
 export function ChatBody(props: Omit<Props, "open" | "onOpenChange">) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -49,44 +50,52 @@ export function ChatBody(props: Omit<Props, "open" | "onOpenChange">) {
   const lock = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    let active = true;
-    let cursor: number | undefined;
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      try {
-        let page: ChatMessage[];
-        do {
-          page = await fetchMessages(props.conversationId, {
-            limit: 50,
-            after_seq: cursor,
-          });
-          if (cursor === undefined && active) setHasOlder(page.length === 50);
-          if (!active) return;
-          const batch = page;
-          setMessages((current) => merge(current, batch));
-          cursor = page.length ? page[page.length - 1].seq : (cursor ?? 0);
-        } while (page.length === 50);
-        if (cursor > 0 && document.visibilityState === "visible")
-          await markConversationRead(props.conversationId, cursor ?? 0);
-        setLoadError("");
-      } catch (e) {
-        if (!active) return;
-        if (e instanceof ConversationRequestError && e.status === 401) {
+    const id = props.conversationId;
+    const socket = chatSocket();
+    const stream = conversationStream(
+      id,
+      (after_seq) => fetchMessages(id, { limit: 50, after_seq }),
+      (batch, first) => {
+        if (first) setHasOlder(batch.length === 50);
+        setMessages((current) => merge(current, batch));
+      },
+      (seq) => markConversationRead(id, seq),
+      () => document.visibilityState === "visible",
+      (e) => {
+        setLoading(false);
+        if (
+          e instanceof ConversationRequestError &&
+          [401, 403].includes(e.status)
+        ) {
+          stream.stop();
           goToSignIn();
           return;
         }
         setLoadError("Messages couldn’t refresh. Reconnecting…");
-      } finally {
-        if (active) {
-          setLoading(false);
-          timer = setTimeout(refresh, 3000);
-        }
-      }
+      },
+      () => {
+        setLoading(false);
+        setLoadError("");
+      },
+    );
+    function resume() {
+      if (document.visibilityState === "visible") stream.refresh();
     }
-    void refresh();
+    socket.on("message.created", stream.message);
+    socket.on("connect", stream.refresh);
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    const fallback = setInterval(() => {
+      if (!socket.connected) resume();
+    }, 5000);
+    stream.refresh();
     return () => {
-      active = false;
-      clearTimeout(timer);
+      stream.stop();
+      clearInterval(fallback);
+      socket.off("message.created", stream.message);
+      socket.off("connect", stream.refresh);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
     };
   }, [props.conversationId]);
   const newestSeq = messages.at(-1)?.seq ?? 0;

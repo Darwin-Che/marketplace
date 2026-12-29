@@ -6,3 +6,5 @@ alembic==1.20.1
 PyJWT[crypto]==2.15.0
 google-cloud-storage==3.18.2
 Pillow==13.0.0
+python-socketio==5.20.0
+websockets==17.4

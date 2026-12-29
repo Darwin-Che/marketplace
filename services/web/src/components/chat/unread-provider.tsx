@@ -8,25 +8,43 @@ import {
   type ReactNode,
 } from "react";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
+import { chatSocket } from "@/lib/chat-socket";
 import {
   ConversationRequestError,
   fetchConversations,
+  type ConversationSummary,
 } from "@/lib/conversations-client";
 
-const UnreadContext = createContext(false);
-export const useUnreadChats = () => useContext(UnreadContext);
+type Inbox = {
+  userId: string | null;
+  loading: boolean;
+  error: string;
+  chats: ConversationSummary[];
+};
+const InboxContext = createContext<Inbox | null>(null);
+export function useInbox() {
+  const inbox = useContext(InboxContext);
+  if (!inbox) throw new Error("Missing UnreadChatsProvider");
+  return inbox;
+}
+export function useUnreadChats() {
+  return useInbox().chats.some((chat) => chat.has_unread);
+}
+export function refreshInbox() {
+  window.dispatchEvent(new Event("marketplace:refresh-inbox"));
+}
 
-/** One poll shared by the desktop and mobile navigation. */
 export function UnreadChatsProvider({ children }: { children: ReactNode }) {
   const user = useCurrentUser();
   const userId = user.status === "signed-in" ? user.user.id : null;
-  const [unread, setUnread] = useState(false);
-
+  const [inbox, setInbox] = useState<Inbox | null>(null);
   useEffect(() => {
     if (!userId) return;
+    const socket = chatSocket();
     let active = true;
     let busy = false;
     let pending = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     async function refresh() {
       if (!active || document.visibilityState !== "visible") return;
       if (busy) {
@@ -34,17 +52,27 @@ export function UnreadChatsProvider({ children }: { children: ReactNode }) {
         return;
       }
       busy = true;
+      clearTimeout(retry);
       try {
         const chats = await fetchConversations();
-        if (active) setUnread(chats.some((chat) => chat.has_unread));
+        if (active) setInbox({ userId, chats, error: "", loading: false });
       } catch (error) {
-        // Keep the last known state through temporary network errors.
+        if (!active) return;
         if (
-          active &&
           error instanceof ConversationRequestError &&
           [401, 403].includes(error.status)
-        )
-          setUnread(false);
+        ) {
+          socket.disconnect();
+          setInbox({ userId: null, chats: [], loading: false, error: "" });
+          return;
+        }
+        setInbox((prev) => ({
+          userId,
+          chats: prev?.userId === userId ? prev.chats : [],
+          loading: false,
+          error: "Your chats couldn’t be refreshed. Please try again.",
+        }));
+        retry = setTimeout(update, 5000);
       } finally {
         busy = false;
         if (active && pending) {
@@ -53,26 +81,40 @@ export function UnreadChatsProvider({ children }: { children: ReactNode }) {
         }
       }
     }
-    const update = () => {
+    function update() {
       void refresh();
-    };
+    }
+    socket.on("connect", update);
+    socket.on("message.created", update);
+    socket.connect();
     update();
-    const timer = setInterval(update, 10000);
+    // Keep REST available during outages, without polling a healthy connection.
+    const fallback = setInterval(() => {
+      if (!socket.connected) update();
+    }, 10000);
+    window.addEventListener("marketplace:refresh-inbox", update);
     window.addEventListener("marketplace:chat-read", update);
     window.addEventListener("focus", update);
     document.addEventListener("visibilitychange", update);
     return () => {
       active = false;
-      clearInterval(timer);
+      clearTimeout(retry);
+      clearInterval(fallback);
+      socket.off("connect", update);
+      socket.off("message.created", update);
+      socket.disconnect();
+      window.removeEventListener("marketplace:refresh-inbox", update);
       window.removeEventListener("marketplace:chat-read", update);
       window.removeEventListener("focus", update);
       document.removeEventListener("visibilitychange", update);
     };
   }, [userId]);
 
+  const value =
+    userId && inbox
+      ? inbox
+      : { userId, loading: user.status !== "guest", chats: [], error: "" };
   return (
-    <UnreadContext.Provider value={Boolean(userId) && unread}>
-      {children}
-    </UnreadContext.Provider>
+    <InboxContext.Provider value={value}>{children}</InboxContext.Provider>
   );
 }
