@@ -1,5 +1,6 @@
 """Start or reuse a conversation with the seller of an available listing."""
 
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -19,8 +20,10 @@ from app.schemas.conversation import (
     MessageResponse,
     ReadMarkRequest,
 )
+from app.socket_server import broadcast_message
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
+logger = logging.getLogger(__name__)
 
 
 @router.post(
@@ -142,6 +145,15 @@ async def send_message(
     conversation.last_activity_at = message.sent_at
     result = MessageResponse.model_validate(message)
     await session.commit()
+
+    try:
+        await broadcast_message(
+            conversation.user_low_id,
+            conversation.user_high_id,
+            result,
+        )
+    except Exception:
+        logger.exception(f"[SOCKET] Failed to broadcast msg {result.id}")
     return result
 
 
