@@ -219,7 +219,7 @@ Only explicit mock mode searches the six local fixtures.
 Back up existing databases before switching from the stock PostgreSQL 17
 image to ParadeDB. Keep the existing PG17 volume. Run `make local` to start
 the updated containers, then `make db-migrate` and `make db-current`
-(revision `0016_search_bm25`). Only run `make db-seed` on a new local database.
+(revision `0017_merge_seller_search`). Only run `make db-seed` on a new local database.
 
 Try [the search page](http://localhost:8080/search?q=chair) and
 [the JSON endpoint](http://localhost:8080/api/listings/search?query=chair&limit=20&offset=0).

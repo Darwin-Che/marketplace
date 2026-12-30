@@ -100,7 +100,7 @@ class Listing(BaseModel):
     cover_image: str
     images: list[str]
     price: float = Field(ge=0)
-    quantity: int = Field(ge=1)
+    quantity: int = Field(ge=0)
     logistics: list[Logistics]
     region: Region
     created_at: AwareDatetime
