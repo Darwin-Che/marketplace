@@ -1,5 +1,12 @@
 import type { Listing } from "@/lib/api";
-import { normalizePagination, type ListingsClient } from "./shared.ts";
+import {
+  normalizePagination,
+  normalizeSearchQuery,
+  SUGGESTION_LIMIT,
+  suggestionMatch,
+  type ListingsClient,
+  type ListingsQuery,
+} from "./shared.ts";
 
 const mockListings: Listing[] = [
   {
@@ -81,28 +88,64 @@ const mockListings: Listing[] = [
 export function createMockListingsClient(
   listings: readonly Listing[] = mockListings,
 ): ListingsClient {
+  async function filterListings(pagination: ListingsQuery = {}, query = "") {
+    const { limit, offset } = normalizePagination(pagination);
+    const keyword = normalizeSearchQuery(query).toLowerCase();
+    const matches = listings
+      .filter(
+        (listing) =>
+          listing.status === "available" &&
+          (!keyword ||
+            listing.title.toLowerCase().includes(keyword) ||
+            listing.description?.toLowerCase().includes(keyword)),
+      )
+      .sort(
+        (a, b) =>
+          Date.parse(b.created_at) - Date.parse(a.created_at) ||
+          (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+      );
+    return structuredClone({
+      items: matches.slice(offset, offset + limit),
+      total: matches.length,
+      limit,
+      offset,
+    });
+  }
+
   return {
+    async getSuggestions(query) {
+      const keyword = normalizeSearchQuery(query).toLowerCase();
+      if (!keyword) return [];
+      const matches = listings
+        .filter((item) => item.status === "available")
+        .map(({ title, created_at, id }) => ({
+          title,
+          created_at,
+          id,
+          key: title.toLowerCase(),
+        }))
+        .filter(({ title }) => suggestionMatch(title, keyword) !== null)
+        .sort(
+          (a, b) =>
+            Number(b.key.startsWith(keyword)) -
+              Number(a.key.startsWith(keyword)) ||
+            Date.parse(b.created_at) - Date.parse(a.created_at) ||
+            b.id.localeCompare(a.id),
+        );
+      const unique = new Map<string, string>();
+      for (const { key, title } of matches) {
+        if (!unique.has(key)) unique.set(key, title);
+        if (unique.size === SUGGESTION_LIMIT) break;
+      }
+      return Array.from(unique.values());
+    },
     async getListing(id) {
       const listing = listings.find(
         (item) => item.id === id && item.status === "available",
       );
       return listing ? structuredClone(listing) : undefined;
     },
-    async getListings(query = {}) {
-      const { limit, offset } = normalizePagination(query);
-      const available = listings
-        .filter((listing) => listing.status === "available")
-        .sort(
-          (a, b) =>
-            Date.parse(b.created_at) - Date.parse(a.created_at) ||
-            (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
-        );
-      return structuredClone({
-        items: available.slice(offset, offset + limit),
-        total: available.length,
-        limit,
-        offset,
-      });
-    },
+    getListings: (pagination) => filterListings(pagination),
+    searchListings: (query, pagination) => filterListings(pagination, query),
   };
 }

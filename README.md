@@ -101,6 +101,11 @@ limits ZIP suggestions. Optional `city` and `state_code` query parameters filter
 region searches by exact location before ranking and limiting results. Clearing
 the postal field keeps the city; editing the city clears the postal selection.
 
+Search ranks public listing titles and descriptions with ParadeDB BM25 on
+PostgreSQL 17. Try `GET /api/listings/search?query=chair` and
+`GET /api/listings/suggestions?query=b`. See [listing search](doc/local-dev.md#listing-search)
+for the database image change, migration and local checks.
+
 ## Page URLs
 
 The listing's **Chat with seller** button starts a conversation through

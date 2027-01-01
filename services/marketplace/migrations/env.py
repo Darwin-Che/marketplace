@@ -14,12 +14,20 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+def include_name(name, type_, parent_names):
+    # The custom ParadeDB index is managed by its SQL migration.
+    if type_ == "index" and parent_names["table_name"] == "listings":
+        return name != "ix_listings_bm25"
+    return True
+
+
 def run_migrations(connection):
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
         compare_type=True,
         compare_server_default=True,
+        include_name=include_name,
     )
     with context.begin_transaction():
         context.run_migrations()

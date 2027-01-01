@@ -91,7 +91,13 @@ services:
       - edge
 
   postgres:
-    image: postgres:17-bookworm
+    image: paradedb/paradedb:v0.28.4-pg17
+    # Existing PG17 volumes do not inherit the image's postgresql.conf.sample.
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_search,pg_cron,pg_stat_statements
+    shm_size: 256mb
     environment:
       POSTGRES_DB: marketplace
       POSTGRES_USER: marketplace

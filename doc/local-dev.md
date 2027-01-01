@@ -211,8 +211,34 @@ The API client's `getListing(id)` makes one request to `/listings/{id}` and
 maps HTTP 404 to `undefined`, allowing the detail page to show its not-found
 state. Other HTTP errors, network failures, and invalid responses propagate to
 the error boundary. The mock client looks up the ID directly in its local
-fixtures. Keyword search remains
-on its existing local demo data; it does not filter just one backend page.
+fixtures. Search also respects the configured client.
+Only explicit mock mode searches the six local fixtures.
+
+### Listing search
+
+Back up existing databases before switching from the stock PostgreSQL 17
+image to ParadeDB. Keep the existing PG17 volume. Run `make local` to start
+the updated containers, then `make db-migrate` and `make db-current`
+(revision `0017_merge_seller_search`). Only run `make db-seed` on a new local database.
+
+Try [the search page](http://localhost:8080/search?q=chair) and
+[the JSON endpoint](http://localhost:8080/api/listings/search?query=chair&limit=20&offset=0).
+Search a unique word from a new listing and click through to its detail page.
+Edit the description, then hide the listing and verify that it disappears.
+A blank page query browses the ordinary listing feed. The API expects a
+nonblank `query` of at most 200 characters and the usual limit/offset parameters.
+
+The API ranks up to 100 BM25 matches over titles and descriptions. It returns
+`items`, `total`, `limit` and `offset`. Only available listings from non-banned
+sellers can appear. The total counts visible candidates before pagination.
+
+In the desktop header or on the mobile search page, type `b` to see up to
+six distinct, publicly visible listing titles. Use the arrow keys and Enter
+to search for a suggestion, or press Escape to dismiss it. Enter without a
+selection always searches for the text you typed. Suggestions match the
+start of a title or a word, and treat punctuation literally.
+The web route `/search/suggestions?q=b` uses the configured listings client.
+The corresponding backend endpoint is `/api/listings/suggestions?query=b`.
 
 To run just the backend tests from the repository root:
 

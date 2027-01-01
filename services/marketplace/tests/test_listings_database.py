@@ -26,6 +26,8 @@ from app.models.listing_creation import ListingCreation
 from app.models.listing_image import ListingImage
 from app.models.listing_logistics import ListingLogistics
 from app.models.region import Region
+from app.models.user import User
+from app.repositories.search_bm25 import search_bm25
 from fakes import make_settings
 from seeds.listings import read_listings, seed_listings
 from seeds.users import read_users, seed_users
@@ -874,6 +876,135 @@ class ListingsDatabaseTests(unittest.IsolatedAsyncioTestCase):
             (await self.client.get("/listings/" + str(fixture.id))).status_code, 404
         )
         self.assertEqual((await self.client.get("/listings")).json()["total"], 35)
+
+    async def test_bm25_indexes_title_and_description_and_filters_before_limit(self):
+        good, other = self.fixtures[0].data, self.fixtures[1].data
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                update(Listing).where(Listing.id == good.id).values(title="Zorplamp")
+            )
+            await conn.execute(
+                update(Listing)
+                .where(Listing.id == other.id)
+                .values(description="Blue zorplamp")
+            )
+
+        async with api.app.state.sessions() as session:
+            ids = await search_bm25(session, "ZORPLAMP")
+            self.assertCountEqual(ids, [good.id, other.id])
+            self.assertEqual(await search_bm25(session, "  "), [])
+            self.assertEqual(await search_bm25(session, "zorplamp", 1), ids[:1])
+        for status in ("hidden", "sold", "archived"):
+            async with self.engine.begin() as conn:
+                await conn.execute(
+                    update(Listing).where(Listing.id == good.id).values(status=status)
+                )
+            async with api.app.state.sessions() as session:
+                self.assertEqual(await search_bm25(session, "zorplamp", 1), [other.id])
+        async with self.engine.begin() as conn:
+            await conn.execute(
+                update(User)
+                .where(User.id == other.publisher_id)
+                .values(status="banned")
+            )
+        async with api.app.state.sessions() as session:
+            self.assertEqual(await search_bm25(session, "zorplamp"), [])
+
+    async def test_suggestions_rank_distinct_public_titles_and_match_literals(self):
+        seller = self.fixtures[0].data.publisher_id
+        banned = next(
+            f.data.publisher_id for f in self.fixtures if f.data.publisher_id != seller
+        )
+        # Build a controlled catalog in the isolated test schema, oldest first.
+        titles = [
+            "BOOK",
+            "Blue chair",
+            "A bike",
+            "Book",
+            "City bike",
+            "Wood bench",
+            "Black mug",
+            "E-Bike",
+            "Table",
+            "Rate 90%",
+            "Rate 90_",
+            "Rate 90x",
+            "C++ notes",
+            "Set [new]",
+            r"Case C:\temp",
+            "Banned",
+            "Behind",
+            "Bought",
+            "Backup",
+        ]
+        excluded = {"Behind": "hidden", "Bought": "sold", "Backup": "archived"}
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        async with self.engine.begin() as conn:
+            await conn.execute(update(Listing).values(status="hidden"))
+            await conn.execute(
+                update(User).where(User.id == banned).values(status="banned")
+            )
+            region = await conn.scalar(select(Region.id).limit(1))
+            await conn.execute(
+                insert(Listing),
+                [
+                    {
+                        "title": title,
+                        "description": "Bike",
+                        "publisher_id": banned if title == "Banned" else seller,
+                        "region_id": region,
+                        "status": excluded.get(title, "available"),
+                        "created_at": start + timedelta(minutes=i),
+                    }
+                    for i, title in enumerate(titles)
+                ],
+            )
+
+        async def suggestions(query):
+            response = await self.client.get(
+                "/listings/suggestions", params={"query": query}
+            )
+            self.assertEqual(response.status_code, 200)
+            return response.json()
+
+        with patch("app.repositories.search.search_bm25") as bm25:
+            self.assertEqual(
+                await suggestions(" b "),
+                [
+                    "Black mug",
+                    "Book",
+                    "Blue chair",
+                    "E-Bike",
+                    "Wood bench",
+                    "City bike",
+                ],
+            )
+            self.assertEqual(
+                await suggestions("BIKE"), ["E-Bike", "City bike", "A bike"]
+            )
+            self.assertEqual(await suggestions("90%"), ["Rate 90%"])
+            self.assertEqual(await suggestions("90_"), ["Rate 90_"])
+            self.assertEqual(await suggestions("C++"), ["C++ notes"])
+            self.assertEqual(await suggestions("blue ch"), ["Blue chair"])
+            self.assertEqual(await suggestions("["), ["Set [new]"])
+            self.assertEqual(await suggestions(r"C:\t"), [r"Case C:\temp"])
+            self.assertEqual(await suggestions("ook"), [])
+            self.assertEqual(await suggestions("b|.*"), [])
+            self.assertEqual(await suggestions(".*"), [])
+            bm25.assert_not_awaited()
+
+    async def test_search_api_finds_new_listing_by_title_and_description(self):
+        saved = await self.creation_request(title="Python GIL", description="Quizprep")
+        self.assertEqual(saved.status_code, 201)
+        for query in ("python", "quizprep"):
+            response = await self.client.get(
+                "/listings/search", params={"query": query}
+            )
+            self.assertEqual(response.status_code, 200)
+            data = response.json()
+            self.assertIn(saved.json()["id"], [item["id"] for item in data["items"]])
+            self.assertEqual(data["limit"], 20)
+            self.assertEqual(data["offset"], 0)
 
     async def test_related_queries_do_not_grow_with_page_size(self):
         queries = []

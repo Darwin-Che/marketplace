@@ -21,6 +21,17 @@ export async function getListings(query: ListingsQuery = {}) {
   return (await client()).getListings(query);
 }
 
+export async function searchListings(
+  query: string,
+  pagination: ListingsQuery = {},
+) {
+  return (await client()).searchListings(query, pagination);
+}
+
+export async function getListingSuggestions(query: string) {
+  return (await client()).getSuggestions(query);
+}
+
 export async function getListing(id: string) {
   await io();
   if ((process.env.LISTINGS_SOURCE ?? "api") === "api") {
