@@ -24,7 +24,7 @@ from app.models.region import Region
 from app.models.user import User
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "alembic.ini"
-HEAD = "0017_merge_seller_search"
+HEAD = "0019_merge_seller_semantic"
 
 
 def run_command(connection, operation, *args):
@@ -87,7 +87,12 @@ class MigrationSQLTests(unittest.TestCase):
         self.assertIn("ADD COLUMN listing_context JSONB", sql)
         self.assertIn("CREATE TABLE proposal_creations", sql)
         self.assertIn("CREATE EXTENSION IF NOT EXISTS pg_search", sql)
+        self.assertIn("CREATE EXTENSION IF NOT EXISTS vector", sql)
         self.assertIn("CREATE INDEX ix_listings_bm25", sql)
+        self.assertIn("CREATE TABLE listing_embeddings", sql)
+        self.assertIn("CREATE INDEX ix_listing_embeddings_cosine", sql)
+        self.assertIn("CREATE TABLE listing_embedding_jobs", sql)
+        self.assertIn("CREATE TRIGGER listing_embedding_outbox", sql)
         self.assertIn(HEAD, sql)
 
 
@@ -133,6 +138,8 @@ class MigrationDatabaseTests(unittest.IsolatedAsyncioTestCase):
             "0014_proposal_creations",
             "0016_seller_proposal_actions",
             "0016_search_bm25",
+            "0017_merge_seller_search",
+            "0018_search_jobs",
         ):
             with self.subTest(branch=branch):
                 async with self.engine.connect() as connection:
@@ -148,7 +155,12 @@ class MigrationDatabaseTests(unittest.IsolatedAsyncioTestCase):
                         .all()
                     )
                     self.assertEqual(revisions, [HEAD])
-                    for relation in ("proposal_acceptances", "ix_listings_bm25"):
+                    for relation in (
+                        "proposal_acceptances",
+                        "ix_listings_bm25",
+                        "listing_embeddings",
+                        "listing_embedding_jobs",
+                    ):
                         self.assertIsNotNone(
                             await connection.scalar(
                                 text("SELECT to_regclass(:name)"), {"name": relation}
